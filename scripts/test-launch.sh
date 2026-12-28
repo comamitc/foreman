@@ -13,6 +13,8 @@ LAUNCH_SH=${LAUNCH_SH:-$here/launch.sh}
 case $LAUNCH_SH in /*) ;; *) LAUNCH_SH=$PWD/$LAUNCH_SH ;; esac
 [ -f "$LAUNCH_SH" ] || setup "no builder at $LAUNCH_SH"
 
+# A git hook or rebase exports GIT_DIR, and git -C does not override it: fixture commits would land there.
+unset $(git rev-parse --local-env-vars) || setup "cannot clear the git environment"
 # Fixture directories must not be group- or other-writable unless a case makes them so.
 umask 022
 T=$(mktemp -d) && T=$(realpath "$T") || setup "mktemp -d failed"
@@ -1761,11 +1763,11 @@ rc_events() { # NAME COMMAND_JSON HEAD EXIT: events holds exactly the check and 
 RC1() { # the check runs in DIR with its output, status, and exact text kept; the clock spans the run, in UTC
   local rc a b s e d
   a=$(date -u +%Y-%m-%dT%H:%M:%S)
-  TZ=XYZ-9 rc_run RC1 "$T/rc/repo" 'pwd; date +%Z; echo "a\b" >&2; sleep 1; exit 7'
+  echo leak | TZ=XYZ-9 head=mine rc_run RC1 "$T/rc/repo" 'pwd; date +%Z; cat; echo $head; echo "a\b" >&2; sleep 1; exit 7'
   rc=$? b=$(date -u +%Y-%m-%dT%H:%M:%S)
   [ "$rc" -eq 7 ] || { echo "exited $rc, not 7"; return 1; }
-  [ "$(cat "$T/rc/RC1/out")" = "$T/rc/repo"$'\nXYZ' ] && [ "$(cat "$T/rc/RC1/err")" = 'a\b' ] || { echo "output, directory or time zone changed: $(cat "$T/rc/RC1/out" "$T/rc/RC1/err")"; return 1; }
-  rc_events RC1 '"pwd; date +%Z; echo \"a\\b\" >&2; sleep 1; exit 7"' "$(git -C "$T/rc/repo" rev-parse HEAD)" 7 || return 1
+  [ "$(cat "$T/rc/RC1/out")" = "$T/rc/repo"$'\nXYZ\nmine' ] && [ "$(cat "$T/rc/RC1/err")" = 'a\b' ] || { echo "output, directory, stdin or environment changed: $(cat "$T/rc/RC1/out" "$T/rc/RC1/err")"; return 1; }
+  rc_events RC1 '"pwd; date +%Z; cat; echo $head; echo \"a\\b\" >&2; sleep 1; exit 7"' "$(git -C "$T/rc/repo" rev-parse HEAD)" 7 || return 1
   s=$(ev_field start "$(head -n 1 "$T/rc/RC1/events.jsonl")") e=$(ev_field end "$(head -n 1 "$T/rc/RC1/events.jsonl")") d=$(ev_field duration_s "$(head -n 1 "$T/rc/RC1/events.jsonl")")
   [[ ! ${s%.*} < $a && ! ${e%.*} > $b && $s < $e ]] || { echo "start $s and end $e are not inside $a to $b UTC"; return 1; }
   awk -v d="$d" 'BEGIN { exit !(d >= 1 && d <= 5) }' || { echo "duration_s $d is not within [1, 5]"; return 1; }
@@ -1774,29 +1776,41 @@ RC2() { # a head that moved during the check, or that git cannot read, is unknow
   rc_run RC2 "$T/rc/repo" "git -C '$T/rc/repo' -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m two" || { echo "exited $?"; return 1; }
   [ "$(ev_field head "$(head -n 1 "$T/rc/RC2/events.jsonl")")" = unknown ] || { echo "a moved head was recorded"; return 1; }
   rc_run RC2b "$T/rc/plain" true || { echo "exited $? outside a repository"; return 1; }
-  rc_events RC2b '"true"' unknown 0
+  rc_events RC2b '"true"' unknown 0 || return 1
+  [ "$(find "$T/rc/RC2b/events.jsonl" -perm 600)" ] || { echo "a new events file is not owner-only"; return 1; }
 }
-RC3() { # an events file that cannot be written is reported and never changes the check's status
+RC3() { # earlier lines stay, even an unfinished one; an unwritable file is reported and never changes the status
   local rc
+  mkdir -p "$T/rc/RC3a" && printf '{"kind":"old"}\n{"kind":"par' >"$T/rc/RC3a/events.jsonl" || return 1
+  rc_run RC3a "$T/rc/plain" true && rc_run RC3a "$T/rc/plain" true || { echo "exited $?"; return 1; }
+  [ "$(sed 's/^{"time":"[^"]*",/{/; s/,"delivery".*//' "$T/rc/RC3a/events.jsonl")" = $'{"kind":"old"}\n{"kind":"par\n{"kind":"check"\n{"kind":"tool-call"\n{"kind":"check"\n{"kind":"tool-call"' ] \
+    || { echo "an earlier line changed: $(cat "$T/rc/RC3a/events.jsonl")"; return 1; }
   mkdir -p "$T/rc/RC3/events.jsonl" || return 1
   rc_run RC3 "$T/rc/repo" 'exit 3'
   rc=$?
   [ "$rc" -eq 3 ] || { echo "exited $rc, not 3"; return 1; }
   grep -qF 'telemetry failed' "$T/rc/RC3/err" || { echo "stderr does not report the gap"; return 1; }
 }
-RC4() { # stopping run-check stops the check's children too, and a check that then exits 0 is still not a pass
-  local p rc c i
-  mkdir -p "$T/rc/RC4"
-  # exec keeps the recorded PID; the check traps TERM and exits 0 while its child would run on.
-  (exec bash "$LAUNCH_SH" run-check --dir "$T/rc/repo" --events "$T/rc/RC4/events.jsonl" --delivery 'o/r#1' --station review --attempt 1 \
-    --command "trap 'exit 0' TERM; sleep 60 & echo \$! >'$T/rc/RC4/child'; wait") >/dev/null 2>&1 &
+rc_kill() { # SIGNAL NUMBER COMMAND: stop a check that wrote its processes to rc/kSIGNAL/pids, "end" last; none may be left
+  local d=$T/rc/k$1 p rc c i left=
+  mkdir -p "$d" || return 1
+  # exec keeps the recorded PID, and job control keeps INT deliverable to it.
+  set -m
+  (exec bash "$LAUNCH_SH" run-check --dir "$T/rc/repo" --events "$d/events.jsonl" --delivery 'o/r#1' --station review --attempt 1 --command "cd '$d'; $3") >/dev/null 2>&1 &
   p=$!
-  for i in {1..100}; do [ -s "$T/rc/RC4/child" ] && break; sleep .1; done
-  c=$(cat "$T/rc/RC4/child") || return 1
-  kill -TERM "$p"; wait "$p"; rc=$?
-  for i in {1..50}; do kill -0 "$c" 2>/dev/null || break; sleep .1; done
-  if kill -0 "$c" 2>/dev/null; then kill -KILL "$c"; echo "the check's child outlived it"; return 1; fi
-  [ "$rc" -eq 143 ] && [ "$(ev_field exit "$(head -n 1 "$T/rc/RC4/events.jsonl")")" = 143 ] || { echo "exited $rc; events: $(cat "$T/rc/RC4/events.jsonl")"; return 1; }
+  set +m
+  for i in {1..100}; do grep -q end "$d/pids" 2>/dev/null && break; sleep .1; done
+  kill -s "$1" "$p"; wait "$p"; rc=$?
+  for c in $(grep -v end "$d/pids"); do ! kill -0 "$c" 2>/dev/null || { left="$left $c"; kill -KILL "$c"; }; done
+  [ -z "$left" ] || { echo "$1: processes outlived the check:$left"; return 1; }
+  [ "$rc" -eq "$2" ] && [ "$(ev_field exit "$(head -n 1 "$d/events.jsonl")")" = "$2" ] || { echo "$1: exited $rc, not $2; events: $(cat "$d/events.jsonl")"; return 1; }
+}
+RC4() { # each stop signal ends every process of the check before run-check exits, and is never a pass
+  # TERM: the check exits 0 at once; one child leads its own group, as timeout does under flock.
+  rc_kill TERM 143 'trap "exit 0" TERM; bash -c "set -m; sleep 60 & echo \$! >>pids; wait" & sleep 60 & echo $! >>pids; sleep .5; echo end >>pids; wait' || return 1
+  # HUP: a child outlasts the check by two seconds. INT: a child ignores the signal and must be killed.
+  rc_kill HUP 129 'bash -c "trap \"sleep 2; exit\" HUP; echo \$\$ >>pids; echo end >>pids; while :; do sleep .1; done" & wait' || return 1
+  rc_kill INT 130 'bash -c "trap \"\" INT; echo \$\$ >>pids; echo end >>pids; exec sleep 60" & wait'
 }
 RC5() { # the check inherits the caller's signal settings; a missing or multi-line input runs nothing
   local rc

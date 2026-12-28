@@ -39,7 +39,9 @@
 #     Runs COMMAND, one line, with bash in DIR and appends its two event lines to
 #     FILE; references/telemetry.md ("The coordinator runs each such check with")
 #     owns the rule. The output passes through and stdin is empty. INT, TERM and
-#     HUP stop COMMAND's whole process group.
+#     HUP go to COMMAND and every process under it; run-check exits when they are
+#     gone, and kills those still there after 10 seconds. KILL would leave COMMAND
+#     running. COMMAND runs in the background, so it cannot use a terminal.
 #
 # Exit: 0 ok; 1 check violation (for write, no script was written; for pack, a cited rule file is not named); 2 usage or
 # input error. run-check exits with COMMAND's status once COMMAND starts. Every path input must be absolute.
@@ -1244,76 +1246,116 @@ rc_now() {
 }
 rc_head() { git -C "$1" rev-parse --verify --quiet HEAD 2>/dev/null || echo unknown; }
 rc_json() { local v=${1//\\/\\\\}; printf '"%s"' "${v//\"/\\\"}"; }
-# rc_stop SIGNAL NUMBER: pass a signal to the check's process group.
-rc_stop() { RC_SIG=$2; [ -z "$RC_PID" ] || kill -s "$1" -- "-$RC_PID" 2>/dev/null; }
+# rc_tree: print each live process of the check: the check, every process under it, and every
+# process in a group that one of them leads. A process already signalled counts after its parent dies.
+rc_tree() {
+  local t
+  t=$(ps -A -o pid= -o ppid= -o pgid= -o stat= 2>/dev/null) || return 1
+  printf '%s\n' "$t" | awk -v known="$RC_PID $RC_SENT" '
+    BEGIN { n = split(known, k, " "); for (i = 1; i <= n; i++) own[k[i]] = 1 }
+    $4 !~ /^Z/ { pid[++m] = $1; up[m] = $2; grp[m] = $3 }
+    END {
+      do { more = 0
+        for (i = 1; i <= m; i++) if (!(pid[i] in own) && ((up[i] in own) || (grp[i] in own))) { own[pid[i]] = 1; more = 1 }
+      } while (more)
+      for (i = 1; i <= m; i++) if (pid[i] in own) printf "%s ", pid[i]
+    }'
+}
+# rc_stop SIGNAL NUMBER: signal each process of the check once and return when all are gone. A
+# timeout under flock leaves the check's process group, so the group alone is not enough.
+rc_stop() {
+  RC_SIG=$2
+  [ -n "$RC_PID" ] && [ -z "$RC_SENT" ] || return 0
+  RC_SENT=' '
+  local sig=$1 end=$((SECONDS + 10)) miss=0 live= p
+  while [ "$SECONDS" -lt $((end + 5)) ]; do
+    [ "$SECONDS" -lt "$end" ] || sig=KILL
+    if live=$(rc_tree); then
+      [ -n "$live" ] || return 0
+      for p in $live; do
+        case $RC_SENT in *" $p "*) [ "$sig" = KILL ] || continue ;; esac
+        kill -s "$sig" "$p" 2>/dev/null
+        RC_SENT="$RC_SENT$p "
+      done
+    else # no usable ps: the process group is all that can be reached
+      [ "$miss" -gt 0 ] && [ "$sig" != KILL ] || kill -s "$sig" -- "-$RC_PID" 2>/dev/null
+      miss=$((miss + 1))
+      [ "$miss" -lt 3 ] || kill -0 -- "-$RC_PID" 2>/dev/null || return 0
+    fi
+    sleep .1
+  done
+  printf 'launch.sh: run-check: could not stop: %s\n' "${live:-process group $RC_PID}" >&2
+}
 
+# The rc_ names keep an exported caller variable, such as dir or head, unchanged for the check.
 cmd_run_check() {
-  local a val seen= dir= events= delivery= station= attempt= command= rc head start us d base span
+  local rc_a rc_val rc_seen= rc_dir= rc_events= rc_delivery= rc_station= rc_attempt= rc_command=
+  local rc_exit rc_head rc_start rc_us rc_d rc_base rc_span rc_nl=
   while [ $# -gt 0 ]; do
-    a=$1
-    case $a in
+    rc_a=$1
+    case $rc_a in
       --dir | --events | --delivery | --station | --attempt | --command) ;;
-      *) die "run-check: unknown argument: $a" ;;
+      *) die "run-check: unknown argument: $rc_a" ;;
     esac
-    [ $# -ge 2 ] || die "run-check: $a needs a value"
-    val=$2
+    [ $# -ge 2 ] || die "run-check: $rc_a needs a value"
+    rc_val=$2
     shift 2
-    case $val in '' | *[[:cntrl:]]*) die "run-check: $a is empty or holds a control character" ;; esac
-    case " $seen " in *" $a "*) die "run-check: $a given twice" ;; esac
-    seen="$seen $a"
-    case $a in
-      --dir) need_abs "$a" "$val"; [ -d "$val" ] || die "--dir is not a directory: $val"; dir=$val ;;
+    case $rc_val in '' | *[[:cntrl:]]*) die "run-check: $rc_a is empty or holds a control character" ;; esac
+    case " $rc_seen " in *" $rc_a "*) die "run-check: $rc_a given twice" ;; esac
+    rc_seen="$rc_seen $rc_a"
+    case $rc_a in
+      --dir) need_abs "$rc_a" "$rc_val"; [ -d "$rc_val" ] || die "--dir is not a directory: $rc_val"; rc_dir=$rc_val ;;
       --events)
-        need_abs "$a" "$val"
-        case $val in */events.jsonl) ;; *) die "--events must be an absolute path ending in /events.jsonl: $val" ;; esac
-        events=$val ;;
-      --delivery) [[ $val =~ $DELIV_RE ]] || die "--delivery must have the form OWNER/REPO#N: $val"; delivery=$val ;;
-      --station) station=$val ;;
-      --attempt) attempt=$val ;;
-      --command) command=$val ;;
+        need_abs "$rc_a" "$rc_val"
+        case $rc_val in */events.jsonl) ;; *) die "--events must be an absolute path ending in /events.jsonl: $rc_val" ;; esac
+        rc_events=$rc_val ;;
+      --delivery) [[ $rc_val =~ $DELIV_RE ]] || die "--delivery must have the form OWNER/REPO#N: $rc_val"; rc_delivery=$rc_val ;;
+      --station) rc_station=$rc_val ;;
+      --attempt) rc_attempt=$rc_val ;;
+      --command) rc_command=$rc_val ;;
     esac
   done
-  for a in dir events delivery station attempt command; do
-    [ -n "${!a}" ] || die "run-check: --$a is required"
+  for rc_a in dir events delivery station attempt command; do
+    rc_val=rc_$rc_a
+    [ -n "${!rc_val}" ] || die "run-check: --$rc_a is required"
   done
 
-  RC_PID= RC_SIG=
+  rc_head=$(rc_head "$rc_dir")
+  cd -- "$rc_dir" || die "run-check: cannot enter --dir: $rc_dir"
+  rc_now
+  rc_start=$RC_ISO rc_us=$RC_US
+  RC_PID= RC_SIG= RC_SENT=
   trap 'rc_stop INT 2' INT
   trap 'rc_stop TERM 15' TERM
   trap 'rc_stop HUP 1' HUP
-  head=$(rc_head "$dir")
-  cd -- "$dir" || die "run-check: cannot enter --dir: $dir"
-  rc_now
-  start=$RC_ISO us=$RC_US
-  # Job control gives the check its own process group, so a stop reaches its children, and
-  # leaves INT and QUIT as they were; a plain background job would ignore both.
+  # Job control leaves INT and QUIT as they were for the check; a plain background job ignores both.
   set -m
-  bash -c "$command" </dev/null &
+  bash -c "$rc_command" </dev/null &
   RC_PID=$!
   set +m
-  [ -z "$RC_SIG" ] || kill -s TERM -- "-$RC_PID" 2>/dev/null
-  # A trapped signal ends wait early; wait again until the check itself is gone.
-  while :; do
-    wait "$RC_PID"
-    rc=$?
-    kill -0 "$RC_PID" 2>/dev/null || break
-  done
+  [ -z "$RC_SIG" ] || rc_stop TERM "$RC_SIG" # it came before RC_PID was set
+  wait "$RC_PID"
+  rc_exit=$?
+  # A stop ended that wait early, and the check is gone now: read its own status.
+  [ -z "$RC_SIG" ] || { wait "$RC_PID" 2>/dev/null; rc_exit=$?; }
   trap '' INT TERM HUP
   rc_now
-  [ -z "$RC_SIG" ] || [ "$rc" -ne 0 ] || rc=$((128 + RC_SIG))
-  [ "$(rc_head "$dir")" = "$head" ] || head=unknown
-  d=$((RC_US - us))
-  if [ "$d" -ge 0 ]; then printf -v d '%d.%06d' $((d / 1000000)) $((d % 1000000)); else d='"unknown"'; fi
+  [ -z "$RC_SIG" ] || [ "$rc_exit" -ne 0 ] || rc_exit=$((128 + RC_SIG))
+  [ "$(rc_head "$rc_dir")" = "$rc_head" ] || rc_head=unknown
+  rc_d=$((RC_US - rc_us))
+  if [ "$rc_d" -ge 0 ]; then printf -v rc_d '%d.%06d' $((rc_d / 1000000)) $((rc_d % 1000000)); else rc_d='"unknown"'; fi
 
-  base="\"delivery\":$(rc_json "$delivery"),\"station\":$(rc_json "$station"),\"attempt\":$(rc_json "$attempt")"
-  span="\"start\":\"$start\",\"end\":\"$RC_ISO\",\"duration_s\":$d,\"exit\":$rc"
-  command=$(rc_json "$command")
+  rc_base="\"delivery\":$(rc_json "$rc_delivery"),\"station\":$(rc_json "$rc_station"),\"attempt\":$(rc_json "$rc_attempt")"
+  rc_span="\"start\":\"$rc_start\",\"end\":\"$RC_ISO\",\"duration_s\":$rc_d,\"exit\":$rc_exit"
+  rc_command=$(rc_json "$rc_command")
+  # An unfinished last line must not swallow the check event.
+  [ -z "$(tail -c 1 -- "$rc_events" 2>/dev/null)" ] || rc_nl=$'\n'
   umask 077
   {
-    printf '{"time":"%s","kind":"check",%s,"command":%s,"head":"%s",%s,"source":"coordinator"}\n' "$RC_ISO" "$base" "$command" "$head" "$span" \
-      && printf '{"time":"%s","kind":"tool-call",%s,"source":"coordinator","tool":"check","command":%s,%s}\n' "$RC_ISO" "$base" "$command" "$span"
-  } 2>/dev/null >>"$events" || printf 'launch.sh: run-check: telemetry failed: cannot append to %s\n' "$events" >&2
-  exit "$rc"
+    printf '%s{"time":"%s","kind":"check",%s,"command":%s,"head":"%s",%s,"source":"coordinator"}\n' "$rc_nl" "$RC_ISO" "$rc_base" "$rc_command" "$rc_head" "$rc_span" \
+      && printf '{"time":"%s","kind":"tool-call",%s,"source":"coordinator","tool":"check","command":%s,%s}\n' "$RC_ISO" "$rc_base" "$rc_command" "$rc_span"
+  } 2>/dev/null >>"$rc_events" || printf 'launch.sh: run-check: telemetry failed: cannot append to %s\n' "$rc_events" >&2
+  exit "$rc_exit"
 }
 
 SEEN_W= CWT=
