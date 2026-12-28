@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Foreman launch builder. The coordinator runs it; workers never do. It writes
 # and checks the run script for one Claude or Codex worker launch. It does not
-# launch or supervise. references/harnesses/shared.md ("A run script that
+# launch or supervise a worker. references/harnesses/shared.md ("A run script that
 # `scripts/launch.sh write` writes takes `--capture DIR`") owns the capture.
 # The recipes in references/harnesses/claude.md, codex.md, and shared.md
 # ("Launch probe") are the specification: where this file differs, this file
@@ -34,9 +34,15 @@
 #   launch.sh grant --source FILE --worktree DIR
 #   launch.sh pack PACK --worktree DIR
 #     The pack check; references/pack.md ("Pack check:") owns the rule.
+#   launch.sh run-check --dir DIR --events FILE --delivery OWNER/REPO#N
+#       --station S --attempt A --command COMMAND
+#     Runs COMMAND, one line, with bash in DIR and appends its two event lines to
+#     FILE; references/telemetry.md ("The coordinator runs each such check with")
+#     owns the rule. The output passes through and stdin is empty. INT, TERM and
+#     HUP stop COMMAND's whole process group.
 #
 # Exit: 0 ok; 1 check violation (for write, no script was written; for pack, a cited rule file is not named); 2 usage or
-# input error. Every path input must be absolute.
+# input error. run-check exits with COMMAND's status once COMMAND starts. Every path input must be absolute.
 set -u
 
 MCP='{"mcpServers":{}}'
@@ -1225,11 +1231,97 @@ cmd_grant() {
   exit 0
 }
 
+# rc_now: set RC_ISO to the UTC time and RC_US to the same instant in microseconds.
+rc_now() {
+  local e=${EPOCHREALTIME-} s u
+  if [ -n "$e" ]; then
+    s=${e%[.,]*} u=${e#*[.,]}
+    TZ=UTC0 printf -v RC_ISO '%(%Y-%m-%dT%H:%M:%S)T' "$s"
+  else # bash before 5.0: whole seconds
+    e=$(date -u '+%s %Y-%m-%dT%H:%M:%S') s=${e%% *} u=000000 RC_ISO=${e#* }
+  fi
+  RC_ISO=$RC_ISO.${u}Z RC_US=$s$u
+}
+rc_head() { git -C "$1" rev-parse --verify --quiet HEAD 2>/dev/null || echo unknown; }
+rc_json() { local v=${1//\\/\\\\}; printf '"%s"' "${v//\"/\\\"}"; }
+# rc_stop SIGNAL NUMBER: pass a signal to the check's process group.
+rc_stop() { RC_SIG=$2; [ -z "$RC_PID" ] || kill -s "$1" -- "-$RC_PID" 2>/dev/null; }
+
+cmd_run_check() {
+  local a val seen= dir= events= delivery= station= attempt= command= rc head start us d base span
+  while [ $# -gt 0 ]; do
+    a=$1
+    case $a in
+      --dir | --events | --delivery | --station | --attempt | --command) ;;
+      *) die "run-check: unknown argument: $a" ;;
+    esac
+    [ $# -ge 2 ] || die "run-check: $a needs a value"
+    val=$2
+    shift 2
+    case $val in '' | *[[:cntrl:]]*) die "run-check: $a is empty or holds a control character" ;; esac
+    case " $seen " in *" $a "*) die "run-check: $a given twice" ;; esac
+    seen="$seen $a"
+    case $a in
+      --dir) need_abs "$a" "$val"; [ -d "$val" ] || die "--dir is not a directory: $val"; dir=$val ;;
+      --events)
+        need_abs "$a" "$val"
+        case $val in */events.jsonl) ;; *) die "--events must be an absolute path ending in /events.jsonl: $val" ;; esac
+        events=$val ;;
+      --delivery) [[ $val =~ $DELIV_RE ]] || die "--delivery must have the form OWNER/REPO#N: $val"; delivery=$val ;;
+      --station) station=$val ;;
+      --attempt) attempt=$val ;;
+      --command) command=$val ;;
+    esac
+  done
+  for a in dir events delivery station attempt command; do
+    [ -n "${!a}" ] || die "run-check: --$a is required"
+  done
+
+  RC_PID= RC_SIG=
+  trap 'rc_stop INT 2' INT
+  trap 'rc_stop TERM 15' TERM
+  trap 'rc_stop HUP 1' HUP
+  head=$(rc_head "$dir")
+  cd -- "$dir" || die "run-check: cannot enter --dir: $dir"
+  rc_now
+  start=$RC_ISO us=$RC_US
+  # Job control gives the check its own process group, so a stop reaches its children, and
+  # leaves INT and QUIT as they were; a plain background job would ignore both.
+  set -m
+  bash -c "$command" </dev/null &
+  RC_PID=$!
+  set +m
+  [ -z "$RC_SIG" ] || kill -s TERM -- "-$RC_PID" 2>/dev/null
+  # A trapped signal ends wait early; wait again until the check itself is gone.
+  while :; do
+    wait "$RC_PID"
+    rc=$?
+    kill -0 "$RC_PID" 2>/dev/null || break
+  done
+  trap '' INT TERM HUP
+  rc_now
+  [ -z "$RC_SIG" ] || [ "$rc" -ne 0 ] || rc=$((128 + RC_SIG))
+  [ "$(rc_head "$dir")" = "$head" ] || head=unknown
+  d=$((RC_US - us))
+  if [ "$d" -ge 0 ]; then printf -v d '%d.%06d' $((d / 1000000)) $((d % 1000000)); else d='"unknown"'; fi
+
+  base="\"delivery\":$(rc_json "$delivery"),\"station\":$(rc_json "$station"),\"attempt\":$(rc_json "$attempt")"
+  span="\"start\":\"$start\",\"end\":\"$RC_ISO\",\"duration_s\":$d,\"exit\":$rc"
+  command=$(rc_json "$command")
+  umask 077
+  {
+    printf '{"time":"%s","kind":"check",%s,"command":%s,"head":"%s",%s,"source":"coordinator"}\n' "$RC_ISO" "$base" "$command" "$head" "$span" \
+      && printf '{"time":"%s","kind":"tool-call",%s,"source":"coordinator","tool":"check","command":%s,%s}\n' "$RC_ISO" "$base" "$command" "$span"
+  } 2>/dev/null >>"$events" || printf 'launch.sh: run-check: telemetry failed: cannot append to %s\n' "$events" >&2
+  exit "$rc"
+}
+
 SEEN_W= CWT=
 case ${1-} in
   write) shift; cmd_write "$@" ;;
   check) shift; cmd_check "$@" ;;
   grant) shift; cmd_grant "$@" ;;
   pack) shift; cmd_pack "$@" ;;
-  *) die "usage: launch.sh write|check|grant|pack ... (see the header of scripts/launch.sh)" ;;
+  run-check) shift; cmd_run_check "$@" ;;
+  *) die "usage: launch.sh write|check|grant|pack|run-check ... (see the header of scripts/launch.sh)" ;;
 esac
