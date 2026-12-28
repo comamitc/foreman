@@ -1791,26 +1791,39 @@ RC3() { # earlier lines stay, even an unfinished one; an unwritable file is repo
   [ "$rc" -eq 3 ] || { echo "exited $rc, not 3"; return 1; }
   grep -qF 'telemetry failed' "$T/rc/RC3/err" || { echo "stderr does not report the gap"; return 1; }
 }
-rc_kill() { # SIGNAL NUMBER COMMAND: stop a check that wrote its processes to rc/kSIGNAL/pids, "end" last; none may be left
+rc_kill() { # SIGNAL EXIT COMMAND: stop a check that wrote its processes to rc/kSIGNAL/pids, "end" last; none may be left
   local d=$T/rc/k$1 p rc c i left=
+  # A signal this suite inherited as ignored (nohup, a background job) cannot be tested.
+  ! bash -c "kill -s $1 \$\$; exit 0" 2>/dev/null || return 0
   mkdir -p "$d" || return 1
   # exec keeps the recorded PID, and job control keeps INT deliverable to it.
   set -m
-  (exec bash "$LAUNCH_SH" run-check --dir "$T/rc/repo" --events "$d/events.jsonl" --delivery 'o/r#1' --station review --attempt 1 --command "cd '$d'; $3") >/dev/null 2>&1 &
+  (PATH=$T/rc/psbin:$PATH && exec bash "$LAUNCH_SH" run-check --dir "$T/rc/repo" --events "$d/events.jsonl" --delivery 'o/r#1' --station review --attempt 1 --command "cd '$d'; $3") >/dev/null 2>&1 &
   p=$!
   set +m
   for i in {1..100}; do grep -q end "$d/pids" 2>/dev/null && break; sleep .1; done
-  kill -s "$1" "$p"; wait "$p"; rc=$?
-  for c in $(grep -v end "$d/pids"); do ! kill -0 "$c" 2>/dev/null || { left="$left $c"; kill -KILL "$c"; }; done
-  [ -z "$left" ] || { echo "$1: processes outlived the check:$left"; return 1; }
+  rm -f "$T/rc/ps-failed"
+  kill -s "$1" "$p"
+  for i in {1..300}; do kill -0 "$p" 2>/dev/null || break; sleep .1; done
+  ! kill -KILL "$p" 2>/dev/null || left=' run-check'
+  wait "$p"; rc=$?
+  for c in $(grep -v end "$d/pids"); do
+    case $(ps -o stat= -p "$c") in '' | Z*) ;; *) left="$left $c"; kill -KILL "$c" ;; esac
+  done
+  [ -z "$left" ] || { echo "$1: still running after the stop:$left"; return 1; }
   [ "$rc" -eq "$2" ] && [ "$(ev_field exit "$(head -n 1 "$d/events.jsonl")")" = "$2" ] || { echo "$1: exited $rc, not $2; events: $(cat "$d/events.jsonl")"; return 1; }
 }
+# A second signal to the group can end the first ps of a stop, so the first ps after each signal fails.
+mkdir -p "$T/rc/psbin" && printf '#!/bin/sh\n[ -e "%s" ] || { : >"%s"; exit 1; }\nexec "%s" "$@"\n' "$T/rc/ps-failed" "$T/rc/ps-failed" "$(command -v ps)" >"$T/rc/psbin/ps" \
+  && chmod +x "$T/rc/psbin/ps" || setup "cannot write the ps stub"
 RC4() { # each stop signal ends every process of the check before run-check exits, and is never a pass
-  # TERM: the check exits 0 at once; one child leads its own group, as timeout does under flock.
-  rc_kill TERM 143 'trap "exit 0" TERM; bash -c "set -m; sleep 60 & echo \$! >>pids; wait" & sleep 60 & echo $! >>pids; sleep .5; echo end >>pids; wait' || return 1
-  # HUP: a child outlasts the check by two seconds. INT: a child ignores the signal and must be killed.
-  rc_kill HUP 129 'bash -c "trap \"sleep 2; exit\" HUP; echo \$\$ >>pids; echo end >>pids; while :; do sleep .1; done" & wait' || return 1
-  rc_kill INT 130 'bash -c "trap \"\" INT; echo \$\$ >>pids; echo end >>pids; exec sleep 60" & wait'
+  # TERM: the check exits 0 at once. One child leads its own group, as timeout does under flock; one lost its parent before the stop.
+  rc_kill TERM 143 'trap "exit 0" TERM; bash -c "set -m; sleep 60 & echo \$! >>pids; wait" & bash -c "sleep 60 & echo \$! >>pids"; sleep .5; echo end >>pids; wait' || return 1
+  # HUP: the check gets time for its own cleanup command, and its own status is kept.
+  rc_kill HUP 9 'trap "sleep 2 && : >cleaned; exit 9" HUP; echo $$ >>pids; echo end >>pids; while :; do sleep .1; done' || return 1
+  [ ! -s "$T/rc/kHUP/pids" ] || [ -e "$T/rc/kHUP/cleaned" ] || { echo "the check's cleanup command was stopped"; return 1; }
+  # INT: a child in its own group ignores the signal, loses its parent, and must be killed.
+  rc_kill INT 130 'bash -c "set -m; (trap \"\" INT; exec sleep 60) & echo \$! >>pids; sleep .5; echo end >>pids; wait"; exit 130'
 }
 RC5() { # the check inherits the caller's signal settings; a missing or multi-line input runs nothing
   local rc

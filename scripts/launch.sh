@@ -1247,11 +1247,11 @@ rc_now() {
 rc_head() { git -C "$1" rev-parse --verify --quiet HEAD 2>/dev/null || echo unknown; }
 rc_json() { local v=${1//\\/\\\\}; printf '"%s"' "${v//\"/\\\"}"; }
 # rc_tree: print each live process of the check: the check, every process under it, and every
-# process in a group that one of them leads. A process already signalled counts after its parent dies.
+# process in a group that one of them leads. A process seen before counts after its parent dies.
 rc_tree() {
   local t
   t=$(ps -A -o pid= -o ppid= -o pgid= -o stat= 2>/dev/null) || return 1
-  printf '%s\n' "$t" | awk -v known="$RC_PID $RC_SENT" '
+  printf '%s\n' "$t" | awk -v known="$RC_PID $RC_KNOWN" '
     BEGIN { n = split(known, k, " "); for (i = 1; i <= n; i++) own[k[i]] = 1 }
     $4 !~ /^Z/ { pid[++m] = $1; up[m] = $2; grp[m] = $3 }
     END {
@@ -1262,27 +1262,28 @@ rc_tree() {
     }'
 }
 # rc_stop SIGNAL NUMBER: signal each process of the check once and return when all are gone. A
-# timeout under flock leaves the check's process group, so the group alone is not enough.
+# timeout under flock leaves the check's process group, so the group alone is not enough. A process
+# that starts after that is the check's own cleanup: it is not signalled before the kill.
 rc_stop() {
   RC_SIG=$2
-  [ -n "$RC_PID" ] && [ -z "$RC_SENT" ] || return 0
-  RC_SENT=' '
+  [ -n "$RC_PID" ] && [ -z "$RC_KNOWN" ] || return 0
+  RC_KNOWN=' '
   local sig=$1 end=$((SECONDS + 10)) miss=0 live= p
   while [ "$SECONDS" -lt $((end + 5)) ]; do
-    [ "$SECONDS" -lt "$end" ] || sig=KILL
     if live=$(rc_tree); then
       [ -n "$live" ] || return 0
-      for p in $live; do
-        case $RC_SENT in *" $p "*) [ "$sig" = KILL ] || continue ;; esac
-        kill -s "$sig" "$p" 2>/dev/null
-        RC_SENT="$RC_SENT$p "
-      done
-    else # no usable ps: the process group is all that can be reached
-      [ "$miss" -gt 0 ] && [ "$sig" != KILL ] || kill -s "$sig" -- "-$RC_PID" 2>/dev/null
-      miss=$((miss + 1))
-      [ "$miss" -lt 3 ] || kill -0 -- "-$RC_PID" 2>/dev/null || return 0
+      miss=0 RC_KNOWN="$RC_KNOWN$live"
+      if [ -n "$sig" ]; then for p in $live; do kill -s "$sig" "$p" 2>/dev/null; done; fi
+      sig=
+    elif miss=$((miss + 1)); [ "$miss" -ge 5 ]; then
+      # A second signal to the whole group can end one ps; five failures mean ps does not work here.
+      [ "$miss" -gt 5 ] || echo 'launch.sh: run-check: ps failed: stopping only the process group of the check' >&2
+      [ -z "$sig" ] || kill -s "$sig" -- "-$RC_PID" 2>/dev/null
+      sig=
+      kill -0 -- "-$RC_PID" 2>/dev/null || return 0
     fi
     sleep .1
+    [ "$SECONDS" -lt "$end" ] || sig=KILL
   done
   printf 'launch.sh: run-check: could not stop: %s\n' "${live:-process group $RC_PID}" >&2
 }
@@ -1324,7 +1325,7 @@ cmd_run_check() {
   cd -- "$rc_dir" || die "run-check: cannot enter --dir: $rc_dir"
   rc_now
   rc_start=$RC_ISO rc_us=$RC_US
-  RC_PID= RC_SIG= RC_SENT=
+  RC_PID= RC_SIG= RC_KNOWN=
   trap 'rc_stop INT 2' INT
   trap 'rc_stop TERM 15' TERM
   trap 'rc_stop HUP 1' HUP
