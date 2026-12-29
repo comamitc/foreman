@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Foreman launch builder. The coordinator runs it; workers never do. It writes
 # and checks the run script for one Claude or Codex worker launch. It does not
-# launch or supervise. references/harnesses/shared.md ("A run script that
+# launch or supervise a worker. references/harnesses/shared.md ("A run script that
 # `scripts/launch.sh write` writes takes `--capture DIR`") owns the capture.
 # The recipes in references/harnesses/claude.md, codex.md, and shared.md
 # ("Launch probe") are the specification: where this file differs, this file
@@ -34,9 +34,17 @@
 #   launch.sh grant --source FILE --worktree DIR
 #   launch.sh pack PACK --worktree DIR
 #     The pack check; references/pack.md ("Pack check:") owns the rule.
+#   launch.sh run-check --dir DIR --events FILE --delivery OWNER/REPO#N
+#       --station S --attempt A --command COMMAND
+#     Runs COMMAND, one line, with bash in DIR and appends its two event lines to
+#     FILE; references/telemetry.md ("The coordinator runs each such check with")
+#     owns the rule. The output passes through and stdin is empty. INT, TERM and
+#     HUP go to COMMAND and every process under it; run-check exits when they are
+#     gone, and kills those still there after 10 seconds. KILL would leave COMMAND
+#     running. COMMAND runs in the background, so it cannot use a terminal.
 #
 # Exit: 0 ok; 1 check violation (for write, no script was written; for pack, a cited rule file is not named); 2 usage or
-# input error. Every path input must be absolute.
+# input error. run-check exits with COMMAND's status once COMMAND starts. Every path input must be absolute.
 set -u
 
 MCP='{"mcpServers":{}}'
@@ -1225,11 +1233,138 @@ cmd_grant() {
   exit 0
 }
 
+# rc_now: set RC_ISO to the UTC time and RC_US to the same instant in microseconds.
+rc_now() {
+  local e=${EPOCHREALTIME-} s u
+  if [ -n "$e" ]; then
+    s=${e%[.,]*} u=${e#*[.,]}
+    TZ=UTC0 printf -v RC_ISO '%(%Y-%m-%dT%H:%M:%S)T' "$s"
+  else # bash before 5.0: whole seconds
+    e=$(date -u '+%s %Y-%m-%dT%H:%M:%S') s=${e%% *} u=000000 RC_ISO=${e#* }
+  fi
+  RC_ISO=$RC_ISO.${u}Z RC_US=$s$u
+}
+rc_head() { git -C "$1" rev-parse --verify --quiet HEAD 2>/dev/null || echo unknown; }
+rc_json() { local v=${1//\\/\\\\}; printf '"%s"' "${v//\"/\\\"}"; }
+# rc_tree: print each live process of the check: the check, every process under it, and every
+# process in a group that one of them leads. A process seen before counts after its parent dies.
+rc_tree() {
+  local t
+  t=$(ps -A -o pid= -o ppid= -o pgid= -o stat= 2>/dev/null) || return 1
+  printf '%s\n' "$t" | awk -v known="$RC_PID $RC_KNOWN" '
+    BEGIN { n = split(known, k, " "); for (i = 1; i <= n; i++) own[k[i]] = 1 }
+    $4 !~ /^Z/ { pid[++m] = $1; up[m] = $2; grp[m] = $3 }
+    END {
+      do { more = 0
+        for (i = 1; i <= m; i++) if (!(pid[i] in own) && ((up[i] in own) || (grp[i] in own))) { own[pid[i]] = 1; more = 1 }
+      } while (more)
+      for (i = 1; i <= m; i++) if (pid[i] in own) printf "%s ", pid[i]
+    }'
+}
+# rc_stop SIGNAL NUMBER: signal each process of the check once and return when all are gone. A
+# timeout under flock leaves the check's process group, so the group alone is not enough. A process
+# that starts after that is the check's own cleanup: it is not signalled before the kill.
+rc_stop() {
+  RC_SIG=$2
+  [ -n "$RC_PID" ] && [ -z "$RC_KNOWN" ] || return 0
+  RC_KNOWN=' '
+  local sig=$1 end=$((SECONDS + 10)) miss=0 live= p
+  while [ "$SECONDS" -lt $((end + 5)) ]; do
+    if live=$(rc_tree); then
+      [ -n "$live" ] || return 0
+      miss=0 RC_KNOWN="$RC_KNOWN$live"
+      if [ -n "$sig" ]; then for p in $live; do kill -s "$sig" "$p" 2>/dev/null; done; fi
+      sig=
+    elif miss=$((miss + 1)); [ "$miss" -ge 5 ]; then
+      # A second signal to the whole group can end one ps; five failures mean ps does not work here.
+      [ "$miss" -gt 5 ] || echo 'launch.sh: run-check: ps failed: stopping only the process group of the check' >&2
+      [ -z "$sig" ] || kill -s "$sig" -- "-$RC_PID" 2>/dev/null
+      sig=
+      kill -0 -- "-$RC_PID" 2>/dev/null || return 0
+    fi
+    sleep .1
+    [ "$SECONDS" -lt "$end" ] || sig=KILL
+  done
+  printf 'launch.sh: run-check: could not stop: %s\n' "${live:-process group $RC_PID}" >&2
+}
+
+# The rc_ names keep an exported caller variable, such as dir or head, unchanged for the check.
+cmd_run_check() {
+  local rc_a rc_val rc_seen= rc_dir= rc_events= rc_delivery= rc_station= rc_attempt= rc_command=
+  local rc_exit rc_head rc_start rc_us rc_d rc_base rc_span rc_nl=
+  while [ $# -gt 0 ]; do
+    rc_a=$1
+    case $rc_a in
+      --dir | --events | --delivery | --station | --attempt | --command) ;;
+      *) die "run-check: unknown argument: $rc_a" ;;
+    esac
+    [ $# -ge 2 ] || die "run-check: $rc_a needs a value"
+    rc_val=$2
+    shift 2
+    case $rc_val in '' | *[[:cntrl:]]*) die "run-check: $rc_a is empty or holds a control character" ;; esac
+    case " $rc_seen " in *" $rc_a "*) die "run-check: $rc_a given twice" ;; esac
+    rc_seen="$rc_seen $rc_a"
+    case $rc_a in
+      --dir) need_abs "$rc_a" "$rc_val"; [ -d "$rc_val" ] || die "--dir is not a directory: $rc_val"; rc_dir=$rc_val ;;
+      --events)
+        need_abs "$rc_a" "$rc_val"
+        case $rc_val in */events.jsonl) ;; *) die "--events must be an absolute path ending in /events.jsonl: $rc_val" ;; esac
+        rc_events=$rc_val ;;
+      --delivery) [[ $rc_val =~ $DELIV_RE ]] || die "--delivery must have the form OWNER/REPO#N: $rc_val"; rc_delivery=$rc_val ;;
+      --station) rc_station=$rc_val ;;
+      --attempt) rc_attempt=$rc_val ;;
+      --command) rc_command=$rc_val ;;
+    esac
+  done
+  for rc_a in dir events delivery station attempt command; do
+    rc_val=rc_$rc_a
+    [ -n "${!rc_val}" ] || die "run-check: --$rc_a is required"
+  done
+
+  rc_head=$(rc_head "$rc_dir")
+  cd -- "$rc_dir" || die "run-check: cannot enter --dir: $rc_dir"
+  rc_now
+  rc_start=$RC_ISO rc_us=$RC_US
+  RC_PID= RC_SIG= RC_KNOWN=
+  trap 'rc_stop INT 2' INT
+  trap 'rc_stop TERM 15' TERM
+  trap 'rc_stop HUP 1' HUP
+  # Job control leaves INT and QUIT as they were for the check; a plain background job ignores both.
+  set -m
+  bash -c "$rc_command" </dev/null &
+  RC_PID=$!
+  set +m
+  [ -z "$RC_SIG" ] || rc_stop TERM "$RC_SIG" # it came before RC_PID was set
+  wait "$RC_PID"
+  rc_exit=$?
+  # A stop ended that wait early, and the check is gone now: read its own status.
+  [ -z "$RC_SIG" ] || { wait "$RC_PID" 2>/dev/null; rc_exit=$?; }
+  trap '' INT TERM HUP
+  rc_now
+  [ -z "$RC_SIG" ] || [ "$rc_exit" -ne 0 ] || rc_exit=$((128 + RC_SIG))
+  [ "$(rc_head "$rc_dir")" = "$rc_head" ] || rc_head=unknown
+  rc_d=$((RC_US - rc_us))
+  if [ "$rc_d" -ge 0 ]; then printf -v rc_d '%d.%06d' $((rc_d / 1000000)) $((rc_d % 1000000)); else rc_d='"unknown"'; fi
+
+  rc_base="\"delivery\":$(rc_json "$rc_delivery"),\"station\":$(rc_json "$rc_station"),\"attempt\":$(rc_json "$rc_attempt")"
+  rc_span="\"start\":\"$rc_start\",\"end\":\"$RC_ISO\",\"duration_s\":$rc_d,\"exit\":$rc_exit"
+  rc_command=$(rc_json "$rc_command")
+  # An unfinished last line must not swallow the check event.
+  [ -z "$(tail -c 1 -- "$rc_events" 2>/dev/null)" ] || rc_nl=$'\n'
+  umask 077
+  {
+    printf '%s{"time":"%s","kind":"check",%s,"command":%s,"head":"%s",%s,"source":"coordinator"}\n' "$rc_nl" "$RC_ISO" "$rc_base" "$rc_command" "$rc_head" "$rc_span" \
+      && printf '{"time":"%s","kind":"tool-call",%s,"source":"coordinator","tool":"check","command":%s,%s}\n' "$RC_ISO" "$rc_base" "$rc_command" "$rc_span"
+  } 2>/dev/null >>"$rc_events" || printf 'launch.sh: run-check: telemetry failed: cannot append to %s\n' "$rc_events" >&2
+  exit "$rc_exit"
+}
+
 SEEN_W= CWT=
 case ${1-} in
   write) shift; cmd_write "$@" ;;
   check) shift; cmd_check "$@" ;;
   grant) shift; cmd_grant "$@" ;;
   pack) shift; cmd_pack "$@" ;;
-  *) die "usage: launch.sh write|check|grant|pack ... (see the header of scripts/launch.sh)" ;;
+  run-check) shift; cmd_run_check "$@" ;;
+  *) die "usage: launch.sh write|check|grant|pack|run-check ... (see the header of scripts/launch.sh)" ;;
 esac

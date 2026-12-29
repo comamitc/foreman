@@ -13,6 +13,8 @@ LAUNCH_SH=${LAUNCH_SH:-$here/launch.sh}
 case $LAUNCH_SH in /*) ;; *) LAUNCH_SH=$PWD/$LAUNCH_SH ;; esac
 [ -f "$LAUNCH_SH" ] || setup "no builder at $LAUNCH_SH"
 
+# A git hook or rebase exports GIT_DIR, and git -C does not override it: fixture commits would land there.
+unset $(git rev-parse --local-env-vars) || setup "cannot clear the git environment"
 # Fixture directories must not be group- or other-writable unless a case makes them so.
 umask 022
 T=$(mktemp -d) && T=$(realpath "$T") || setup "mktemp -d failed"
@@ -1741,10 +1743,102 @@ PK9() {   # #316 F2: the quotes end at the first ## Checks heading, not the last
   pk_pass PK9 "$T/pk/checks2.md"
 }
 
+# ---- #419: run-check runs one coordinator check and stamps its two events (RC1-RC5) ----
+
+mkdir -p "$T/rc/repo" "$T/rc/plain" && git -C "$T/rc/repo" init -q \
+  && git -C "$T/rc/repo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one || setup "cannot build the run-check repository"
+rc_run() { # NAME DIR COMMAND: run one check; its events go to rc/NAME/events.jsonl
+  mkdir -p "$T/rc/$1" || return 99
+  bash "$LAUNCH_SH" run-check --dir "$2" --events "$T/rc/$1/events.jsonl" --delivery 'o/r#1' --station review \
+    --attempt 'r1 · 1' --command "$3" >"$T/rc/$1/out" 2>"$T/rc/$1/err"
+}
+rc_events() { # NAME COMMAND_JSON HEAD EXIT: events holds exactly the check and tool-call lines, stamped alike
+  local ev=$T/rc/$1/events.jsonl s e d base span
+  s=$(sed -n '1s/.*"start":"\([^"]*\)".*/\1/p' "$ev") e=$(sed -n '1s/.*"end":"\([^"]*\)".*/\1/p' "$ev") d=$(sed -n '1s/.*"duration_s":\([0-9.]*\),.*/\1/p' "$ev")
+  base='"delivery":"o/r#1","station":"review","attempt":"r1 · 1"' span="\"start\":\"$s\",\"end\":\"$e\",\"duration_s\":$d,\"exit\":$4"
+  printf '%s\n' "{\"time\":\"$e\",\"kind\":\"check\",$base,\"command\":$2,\"head\":\"$3\",$span,\"source\":\"coordinator\"}" \
+    "{\"time\":\"$e\",\"kind\":\"tool-call\",$base,\"source\":\"coordinator\",\"tool\":\"check\",\"command\":$2,$span}" >"$T/rc/$1/want"
+  cmp -s "$T/rc/$1/want" "$ev" || { echo "events differ from the two expected lines: $(cat "$ev")"; return 1; }
+}
+RC1() { # the check runs in DIR with its output, status, and exact text kept; the clock spans the run, in UTC
+  local rc a b s e d
+  a=$(date -u +%Y-%m-%dT%H:%M:%S)
+  echo leak | TZ=XYZ-9 head=mine rc_run RC1 "$T/rc/repo" 'pwd; date +%Z; cat; echo $head; echo "a\b" >&2; sleep 1; exit 7'
+  rc=$? b=$(date -u +%Y-%m-%dT%H:%M:%S)
+  [ "$rc" -eq 7 ] || { echo "exited $rc, not 7"; return 1; }
+  [ "$(cat "$T/rc/RC1/out")" = "$T/rc/repo"$'\nXYZ\nmine' ] && [ "$(cat "$T/rc/RC1/err")" = 'a\b' ] || { echo "output, directory, stdin or environment changed: $(cat "$T/rc/RC1/out" "$T/rc/RC1/err")"; return 1; }
+  rc_events RC1 '"pwd; date +%Z; cat; echo $head; echo \"a\\b\" >&2; sleep 1; exit 7"' "$(git -C "$T/rc/repo" rev-parse HEAD)" 7 || return 1
+  s=$(ev_field start "$(head -n 1 "$T/rc/RC1/events.jsonl")") e=$(ev_field end "$(head -n 1 "$T/rc/RC1/events.jsonl")") d=$(ev_field duration_s "$(head -n 1 "$T/rc/RC1/events.jsonl")")
+  [[ ! ${s%.*} < $a && ! ${e%.*} > $b && $s < $e ]] || { echo "start $s and end $e are not inside $a to $b UTC"; return 1; }
+  awk -v d="$d" 'BEGIN { exit !(d >= 1 && d <= 5) }' || { echo "duration_s $d is not within [1, 5]"; return 1; }
+}
+RC2() { # a head that moved during the check, or that git cannot read, is unknown
+  rc_run RC2 "$T/rc/repo" "git -C '$T/rc/repo' -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m two" || { echo "exited $?"; return 1; }
+  [ "$(ev_field head "$(head -n 1 "$T/rc/RC2/events.jsonl")")" = unknown ] || { echo "a moved head was recorded"; return 1; }
+  rc_run RC2b "$T/rc/plain" true || { echo "exited $? outside a repository"; return 1; }
+  rc_events RC2b '"true"' unknown 0 || return 1
+  [ "$(find "$T/rc/RC2b/events.jsonl" -perm 600)" ] || { echo "a new events file is not owner-only"; return 1; }
+}
+RC3() { # earlier lines stay, even an unfinished one; an unwritable file is reported and never changes the status
+  local rc
+  mkdir -p "$T/rc/RC3a" && printf '{"kind":"old"}\n{"kind":"par' >"$T/rc/RC3a/events.jsonl" || return 1
+  rc_run RC3a "$T/rc/plain" true && rc_run RC3a "$T/rc/plain" true || { echo "exited $?"; return 1; }
+  [ "$(sed 's/^{"time":"[^"]*",/{/; s/,"delivery".*//' "$T/rc/RC3a/events.jsonl")" = $'{"kind":"old"}\n{"kind":"par\n{"kind":"check"\n{"kind":"tool-call"\n{"kind":"check"\n{"kind":"tool-call"' ] \
+    || { echo "an earlier line changed: $(cat "$T/rc/RC3a/events.jsonl")"; return 1; }
+  mkdir -p "$T/rc/RC3/events.jsonl" || return 1
+  rc_run RC3 "$T/rc/repo" 'exit 3'
+  rc=$?
+  [ "$rc" -eq 3 ] || { echo "exited $rc, not 3"; return 1; }
+  grep -qF 'telemetry failed' "$T/rc/RC3/err" || { echo "stderr does not report the gap"; return 1; }
+}
+rc_kill() { # SIGNAL EXIT COMMAND: stop a check that wrote its processes to rc/kSIGNAL/pids, "end" last; none may be left
+  local d=$T/rc/k$1 p rc c i left=
+  # A signal this suite inherited as ignored (nohup, a background job) cannot be tested.
+  ! bash -c "kill -s $1 \$\$; exit 0" 2>/dev/null || return 0
+  mkdir -p "$d" || return 1
+  # exec keeps the recorded PID, and job control keeps INT deliverable to it.
+  set -m
+  (PATH=$T/rc/psbin:$PATH && exec bash "$LAUNCH_SH" run-check --dir "$T/rc/repo" --events "$d/events.jsonl" --delivery 'o/r#1' --station review --attempt 1 --command "cd '$d'; $3") >/dev/null 2>&1 &
+  p=$!
+  set +m
+  for i in {1..100}; do grep -q end "$d/pids" 2>/dev/null && break; sleep .1; done
+  rm -f "$T/rc/ps-failed"
+  kill -s "$1" "$p"
+  for i in {1..300}; do kill -0 "$p" 2>/dev/null || break; sleep .1; done
+  ! kill -KILL "$p" 2>/dev/null || left=' run-check'
+  wait "$p"; rc=$?
+  for c in $(grep -v end "$d/pids"); do
+    case $(ps -o stat= -p "$c") in '' | Z*) ;; *) left="$left $c"; kill -KILL "$c" ;; esac
+  done
+  [ -z "$left" ] || { echo "$1: still running after the stop:$left"; return 1; }
+  [ "$rc" -eq "$2" ] && [ "$(ev_field exit "$(head -n 1 "$d/events.jsonl")")" = "$2" ] || { echo "$1: exited $rc, not $2; events: $(cat "$d/events.jsonl")"; return 1; }
+}
+# A second signal to the group can end the first ps of a stop, so the first ps after each signal fails.
+mkdir -p "$T/rc/psbin" && printf '#!/bin/sh\n[ -e "%s" ] || { : >"%s"; exit 1; }\nexec "%s" "$@"\n' "$T/rc/ps-failed" "$T/rc/ps-failed" "$(command -v ps)" >"$T/rc/psbin/ps" \
+  && chmod +x "$T/rc/psbin/ps" || setup "cannot write the ps stub"
+RC4() { # each stop signal ends every process of the check before run-check exits, and is never a pass
+  # TERM: the check exits 0 at once. One child leads its own group, as timeout does under flock; one lost its parent before the stop.
+  rc_kill TERM 143 'trap "exit 0" TERM; bash -c "set -m; sleep 60 & echo \$! >>pids; wait" & bash -c "sleep 60 & echo \$! >>pids"; sleep .5; echo end >>pids; wait' || return 1
+  # HUP: the check gets time for its own cleanup command, and its own status is kept.
+  rc_kill HUP 9 'trap "sleep 2 && : >cleaned; exit 9" HUP; echo $$ >>pids; echo end >>pids; while :; do sleep .1; done' || return 1
+  [ ! -s "$T/rc/kHUP/pids" ] || [ -e "$T/rc/kHUP/cleaned" ] || { echo "the check's cleanup command was stopped"; return 1; }
+  # INT: a child in its own group ignores the signal, loses its parent, and must be killed.
+  rc_kill INT 130 'bash -c "set -m; (trap \"\" INT; exec sleep 60) & echo \$! >>pids; sleep .5; echo end >>pids; wait"; exit 130'
+}
+RC5() { # the check inherits the caller's signal settings; a missing or multi-line input runs nothing
+  local rc
+  grep SigIgn /proc/self/status >"$T/rc/ign" 2>/dev/null || return 0 # no /proc: nothing to compare
+  rc_run RC5 "$T/rc/repo" 'grep SigIgn /proc/self/status' || { echo "exited $?"; return 1; }
+  cmp -s "$T/rc/ign" "$T/rc/RC5/out" || { echo "ignored signals changed: $(cat "$T/rc/ign" "$T/rc/RC5/out")"; return 1; }
+  rc_run RC5b "$T/rc/repo" "touch $T/rc/ran"$'\n'true
+  rc=$?
+  [ "$rc" -eq 2 ] && [ ! -e "$T/rc/ran" ] && [ ! -e "$T/rc/RC5b/events.jsonl" ] || { echo "a two-line command exited $rc or left a trace"; return 1; }
+}
+
 case $PC_SHELLS in *zsh*) ;; *) echo "skip PC1-zsh: zsh not on PATH" ;; esac
 for c in K1 K2 K3 K4 K5 K6 K7 W1 P1 P2 PK1 PK2 PK3 PK4 PK5 PK6 PK7 PK8 PK9 G1 G2 G3 G4 G5 G6 G7 G8 G9 C1 C2 C3 C3b C4 C5 C6 C7 C8 C9 C10 C11 C12 C13 \
   C14 C15 C16 C17 C18 C19 C20 C21 C22 C23 S1 S2 S3 S4 S5 S6 S7 S8 S9 S10 S11 O1 O2 O3 PC1 PC2 PC3 PC4 PC5 PC6 PC7 PC8 PC9 \
-  C24 C25 C26 C27 C28 C29 C30 C31 C32 C33 Y1 Y2 S12 TS1 TS2 TS3 TS4 TS5 TC1 TC2 TC3 TC4 TC5 TH1 TH2; do
+  C24 C25 C26 C27 C28 C29 C30 C31 C32 C33 Y1 Y2 S12 TS1 TS2 TS3 TS4 TS5 TC1 TC2 TC3 TC4 TC5 TH1 TH2 RC1 RC2 RC3 RC4 RC5; do
   t "$c" "$c"
 done
 [ "$fails" -eq 0 ] || exit 1
