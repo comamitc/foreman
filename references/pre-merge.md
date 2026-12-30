@@ -16,6 +16,8 @@ Order: base drift/conflicts → CI → required approvals → final mergeability
    and clean tree; the coordinator pushes normally.
    That push, and a step 1 comparison that finds a head other than the tier's,
    apply [contract.md](contract.md) "Stage projection" ("Head change:").
+   [implementing.md](implementing.md) ("Walkthrough text:") owns the walkthrough
+   that a repair result, here or in step 3, returns and what its pack carries for it.
    Any new head or changed
    reviewed diff returns through the confirmation review and ratchet in
    [code-review convergence](review-convergence.md) before completing this station.
@@ -290,13 +292,18 @@ Order: base drift/conflicts → CI → required approvals → final mergeability
    or `medium` tier needs no walkthrough. A missing walkthrough withholds
    `foreman:ready-to-deploy` and the tier label; it is evidence an agent
    supplies, the step 3 `in-diff` row, not a human-capability blocker or
-   review exhaustion. Foreman's fresh primary repair worker writes it and
-   returns it under `## PR content` with its head unchanged. Put it in the
-   body in place of any `## Walkthrough` section, or at the body's end,
-   changing no other line; write and read back the body with the commands,
-   success test, and one retry of the `Risk tier:` line above; then check the
-   walkthrough again. If the second write fails, project neither label; the
-   attempt fails as "Failed attempts use shared recovery." states.
+   review exhaustion. When any write attempt's result holds a current
+   walkthrough under `## PR content`
+   ([implementing.md](implementing.md) ("Walkthrough text:")), use the newest
+   such one and launch no worker for it. Otherwise Foreman's fresh primary
+   repair worker writes it and returns it under `## PR content` with its head unchanged. Put
+   the walkthrough in the body in place of any `## Walkthrough` section, or at
+   the body's end, changing no other line; write and read back the body with
+   the commands, success test, and one retry of the `Risk tier:` line above;
+   then check the walkthrough again. When a current walkthrough says that a
+   check's pass is not recorded yet, the coordinator replaces that statement
+   with the check's recorded result, with the same write and read-back. If
+   the second write fails, project neither label; the attempt fails as "Failed attempts use shared recovery." states.
 
    Door line: before any projection below, at any tier, check the latest PR
    body read back above for the Door line and the `How to revert:` line that
