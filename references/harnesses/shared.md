@@ -91,7 +91,8 @@ The station result records the coordinator's command, that exit code, and a summ
    A run script that `scripts/launch.sh write` writes takes `--capture DIR`,
    `--events FILE`, `--delivery`, `--station` and `--attempt`, and `--redact-env NAME`
    for each credential variable the launch environment carries whose name the
-   builder's pattern does not match. Its run script writes the **probe capture**
+   builder's pattern does not match. A Codex kind requires `--result`; for a Claude kind pass `--result FILE`,
+   the file that will hold the attempt's result, so the `worker-end` event names it. Its run script writes the **probe capture**
    for every kind, probe or station: `DIR/stdout` and `DIR/stderr` redacted before
    they are written, `DIR/exit` with the harness exit status, and `DIR/stream` with
    each redacted stdout record and its arrival time. FILE is the delivery's
