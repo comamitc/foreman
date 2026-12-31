@@ -25,6 +25,8 @@ The coordinator runs [toolchain](toolchain.md) before this worker launches.
    evidence-backed refutations.
 4. Write the result; never push or publish it yourself. For every effective blocking finding, include
    the complete red/green/bite row required by [finding resolution](findings.md).
+   [implementing](implementing.md) ("Walkthrough text:") owns the walkthrough
+   this result returns.
 
 Use [templates/result.md](../templates/result.md) for common result headings and its "## Implementing" section. Complete when every effective blocking finding has a complete proposed
 closure row, checks pass, and the worktree is clean. The coordinator checks

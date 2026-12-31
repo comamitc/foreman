@@ -11,7 +11,7 @@
 - Opt-in boundary pass; [boundary pass](../../references/modes/boundary-pass.md) ("## Triggers") owns when it runs.
 - Opt-in auto-triage and its `foreman:needs-human` label; [triage](../../references/triage.md) ("Auto-triage:") owns both.
 - Risk tier labels `foreman:risk-low`, `foreman:risk-medium`, and `foreman:risk-high`; [pre-merge](../../references/pre-merge.md) ("Risk tier:") owns which one applies and [contract](../../references/contract.md) ("## Stage projection") owns their projection.
-- High-tier walkthrough in the pull-request body; [pre-merge](../../references/pre-merge.md) ("Walkthrough:") owns it.
+- High-tier walkthrough in the pull-request body; [pre-merge](../../references/pre-merge.md) ("Walkthrough:") owns it and [implementing](../../references/implementing.md) ("Walkthrough text:") owns who writes it.
 - Visual proof in the pull-request Verification section; [implementing](../../references/implementing.md) ("Visual proof:") owns it.
 - Behavior diff in the pull-request body; [implementing](../../references/implementing.md) ("Behavior diff:") owns it.
 - Door line and `How to revert:` line in the pull-request body; [implementing](../../references/implementing.md) ("Door line:") owns them and [pre-merge](../../references/pre-merge.md) ("Door line:") owns their pre-merge check.

@@ -16,7 +16,7 @@ carry reads `none` plus the reason.
      and `Final proof` sections verbatim. `Current behavior and data shape` and
      `Simplicity decision` stay out, except the specific passage a carried item
      cites, quoted alone. The finding handoff travels as rows under Open
-     findings; no other plan or result section travels.
+     findings; no other plan or result section travels, except the previous walkthrough that [implementing](implementing.md) ("Walkthrough text:") requires.
    - Code review and fix: the saved `git diff BASE...HEAD` output verbatim under
      its exact command line. A review or fix pack that carries plan text carries
      only the sections an implementing Candidate carries.
