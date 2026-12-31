@@ -179,7 +179,7 @@ never adds:
 
 - a Foreman executable, parser, or controller (unless an admitted issue records
   the exception; #181 records it for `scripts/launch.sh` and its test script;
-  #419 records it for that script's `run-check`);
+  #419 records it for that script's `run-check`; #424 records it for its `event` and `ledger`);
 - a new stage, station, label, config field, or marker kind (unless an admitted
   issue records the exception; #185 records it for the config field
   `review_policy.residual_effect_approval`;

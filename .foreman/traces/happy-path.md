@@ -114,10 +114,10 @@ Owner: [references/contract.md](../../references/contract.md) ("| Item | Stable 
 
 ### Artifact event
 
-Owner: [references/telemetry.md](../../references/telemetry.md) ("Every event line is one JSON object")
+Owner: [references/telemetry.md](../../references/telemetry.md) ("Use these event kinds when their trigger occurs")
 
 ```text
-- artifact: `type`, `ref`.
+| artifact | the coordinator creates a branch, worktree, pull request, marked comment, or report | `type`, `ref` |
 ```
 
 ### Stage-label move
@@ -160,10 +160,16 @@ Owner: [templates/plan.md](../../templates/plan.md) ("<!-- foreman:plan OWNER/RE
 
 ### Worker event fields
 
-Owner: [references/telemetry.md](../../references/telemetry.md) ("Every event line is one JSON object")
+Owner: [references/telemetry.md](../../references/telemetry.md) ("Use these event kinds when their trigger occurs")
 
 ```text
-- worker-start, worker-end: `harness`, `model`, `process_start`, `process_exit`, `exit`. worker-start adds `brief`, the brief's path as launched. worker-end adds `result`, the path of the file that holds the attempt's result.
+| worker-start | each worker attempt, including corrective attempts | `harness`, `model`, `process_start`, `brief`, (`effort`, `capture`) |
+```
+
+Owner: [references/telemetry.md](../../references/telemetry.md) ("Use these event kinds when their trigger occurs")
+
+```text
+| worker-end | that worker's process exits | `harness`, `model`, `process_start`, `process_exit`, `exit`, `result`, (`effort`, `capture`, `tokens`, `usage`) |
 ```
 
 ### Stage-label move

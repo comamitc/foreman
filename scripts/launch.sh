@@ -19,7 +19,7 @@
 #     file in it is the launch file, the run script, or the result. FILE is an
 #     absolute path ending in /events.jsonl; references/telemetry.md
 #     ("appends each worker `tool-call` line when that call completes") owns
-#     what the run script appends to it. NAME is an environment variable name.
+#     what the run script appends to it, its own worker events included. NAME is an environment variable name.
 #     codex-read and codex-read-probe build the read recipe that
 #     references/harnesses/codex.md ("The read recipe, for kinds") owns, and
 #     refuse --add-dir and a --result that is a symlink or resolves into
@@ -34,6 +34,18 @@
 #   launch.sh grant --source FILE --worktree DIR
 #   launch.sh pack PACK --worktree DIR
 #     The pack check; references/pack.md ("Pack check:") owns the rule.
+#   launch.sh event --events FILE --delivery OWNER/REPO#N --station S --attempt A
+#       --kind K [--time T] [NAME=VALUE | --file NAME=PATH]...
+#       [--capture DIR [--log LOG]]
+#     Appends one event line to FILE. references/telemetry.md ("Use these event
+#     kinds when their trigger occurs") owns the kinds, their fields and when each is
+#     written; ev_spec holds the same fields. A wrong call writes nothing.
+#     --capture, for a check a worker ran, finds its start and end in that capture.
+#   launch.sh ledger --events FILE --ledger FILE [--version HARNESS=VERSION]...
+#     Rebuilds the "## Attempts" section of the ledger from FILE and the worker
+#     captures, and leaves the rest as it is. references/telemetry.md ("This file
+#     owns the attempt table.") owns what the cells mean; this script is the
+#     specification of their format and arithmetic. It refuses to drop an attempt.
 #   launch.sh run-check --dir DIR --events FILE --delivery OWNER/REPO#N
 #       --station S --attempt A --command COMMAND
 #     Runs COMMAND, one line, with bash in DIR and appends its two event lines to
@@ -43,7 +55,8 @@
 #     gone, and kills those still there after 10 seconds. KILL would leave COMMAND
 #     running. COMMAND runs in the background, so it cannot use a terminal.
 #
-# Exit: 0 ok; 1 check violation (for write, no script was written; for pack, a cited rule file is not named); 2 usage or
+# Exit: 0 ok; 1 check violation (for write, no script was written; for pack, a cited rule file is not named; for
+# event and ledger, nothing was written); 2 usage or
 # input error. run-check exits with COMMAND's status once COMMAND starts. Every path input must be absolute.
 set -u
 
@@ -591,9 +604,51 @@ set +e
 rm -f -- "$cap/stdout" "$cap/stderr" "$cap/exit" "$cap/capture-error" || exit 70
 rm -f -- "$cap/stream" "$cap/telemetry-error" 2>/dev/null
 EOF
+  case $1 in claude-*) printf "fw_h='claude'\n" ;; *) printf "fw_h='codex'\n" ;; esac
+  case $1 in claude-write) printf "fw_r='unknown'\n" ;; *) printf 'fw_r=$cap/stdout\n' ;; esac
+  cat <<'EOF'
+fw_m=unknown fw_e=unknown fw_g=
+fw_now() {
+  local e=${EPOCHREALTIME-}
+  fw_c=$e
+  if [ -n "$e" ]; then TZ=UTC0 printf -v fw_t '%(%Y-%m-%dT%H:%M:%S)T' "${e%[.,]*}"; fw_t=$fw_t.${e#*[.,]}Z; else fw_t=$(date -u +%Y-%m-%dT%H:%M:%SZ); fi
+}
+fw_q() { local v=${1//\\/\\\\}; v=${v//[[:cntrl:]]/ }; printf '"%s"' "${v//\"/\\\"}"; }
+fw_line() {
+  local n=
+  [ -z "$(tail -c 1 -- "$events" 2>/dev/null)" ] || n=$'\n'
+  printf '%s{"time":"%s","kind":"%s","delivery":%s,"station":%s,"attempt":%s,%s}\n' "$n" "$fw_t" "$1" "$(fw_q "$delivery")" "$(fw_q "$station")" "$(fw_q "$attempt")" "$2" >>"$events" || fw_g="$fw_g $1"
+} 2>/dev/null
+for ((fw_i = 0; fw_i < ${#argv[@]}; fw_i++)); do
+  case ${argv[fw_i]} in
+    --model) fw_m=${argv[fw_i + 1]-unknown} ;;
+    --effort) fw_e=${argv[fw_i + 1]-unknown} ;;
+    model_reasoning_effort=*) fw_e=${argv[fw_i]#*=} fw_e=${fw_e//\"/} ;;
+    --output-last-message) fw_r=${argv[fw_i + 1]-unknown} ;;
+  esac
+done
+fw_w="\"harness\":\"$fw_h\",\"model\":$(fw_q "$fw_m"),\"effort\":$(fw_q "$fw_e"),\"capture\":$(fw_q "$cap")"
+# fw_end STATUS: record the end of the worker and exit with STATUS.
+fw_end() {
+  fw_now
+  fw_line worker-end "$fw_w,\"process_start\":\"$fw_s\",\"process_exit\":\"$fw_t\",\"exit\":$1,\"result\":$(fw_q "$fw_r")"
+  fw_line tool-call "\"source\":\"coordinator\",\"tool\":\"worker\",\"command\":\"$fw_h\",\"start\":\"$fw_s\",\"end\":\"$fw_t\",\"duration_s\":$(fw_d "$fw_u" "$fw_c"),\"exit\":$1"
+  [ -z "$fw_g" ] || printf 'telemetry failed: event-append=%s\n' "${fw_g# }" >>"$cap/telemetry-error"
+  exit "$1"
+}
+# fw_d FROM TO: the seconds between two EPOCHREALTIME values.
+fw_d() {
+  local d
+  case $1$2 in *[!0-9.,]*) d=-1 ;; ?*) d=$((${2//[.,]/} - ${1//[.,]/})) ;; *) d=-1 ;; esac
+  if [ "$d" -ge 0 ]; then printf '%d.%06d' $((d / 1000000)) $((d % 1000000)); else printf '"unknown"'; fi
+}
+EOF
   printf "red='%s'\n" "$red"
   printf "tc='%s'\n" "$TC_AWK"
   cat <<'EOF'
+fw_now
+fw_s=$fw_t fw_u=$fw_c
+fw_line worker-start "$fw_w,\"process_start\":\"$fw_s\",\"brief\":$(fw_q "$lf")"
 { { rc=0; "${argv[@]}" <"$lf" 2>&1 1>&3 3>&- || rc=$?; printf '%s\n' "$rc" >"$cap/exit" || exit 71; } | awk -v names="$redact_env" "$red" >"$cap/stderr"; s=("${PIPESTATUS[@]}"); [ "${s[0]}" = 0 ] && [ "${s[1]}" = 0 ] || exit 72; } 3>&1 | awk -v names="$redact_env" "$red" | {
   trap '' PIPE; export TZ=UTC0 LC_ALL=C; t=0 o=0
   exec 4>"$cap/stream" || { exec 4>/dev/null; t=1; }
@@ -612,10 +667,10 @@ EOF
 p=("${PIPESTATUS[@]}")
 if [ "${p[0]}" = 0 ] && [ "${p[1]}" = 0 ] && [ "${p[2]}" = 0 ] && read -r rc <"$cap/exit"; then
   [ "${p[3]}" = 0 ] || printf 'telemetry failed: tool-call-stage=%s\n' "${p[3]}" >>"$cap/telemetry-error" || :
-  exit "$rc"
+  fw_end "$rc"
 fi
 printf 'capture failed: harness-side=%s stdout-redactor=%s stdout-writer=%s\n' "${p[0]}" "${p[1]}" "${p[2]}" >"$cap/capture-error"
-exit 70
+fw_end 70
 EOF
 }
 
@@ -1359,6 +1414,460 @@ cmd_run_check() {
   exit "$rc_exit"
 }
 
+# ---- event: append one event line; references/telemetry.md ("Use these event kinds") owns when ----
+
+EV_TIME_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?Z$'
+EV_ATT_RE='^(—|[1-9][0-9]*|r[1-9][0-9]* · [1-9][0-9]*( · vote [1-9][0-9]*)?|probe (read|write)( [1-9][0-9]*)?|correction|CI wait [1-9][0-9]*|repair [1-9][0-9]*)$'
+EV_STAGES=' triage ready planning plan-review implementing review fix pre-merge ready-to-deploy '
+
+# ev_spec KIND: set EV_REQ and EV_OPT, the added fields of the kind; 1 for an unknown kind. duration_s
+# is always computed. For check and tool-call, start and end are fields; --capture finds them for a check.
+ev_spec() {
+  EV_OPT=
+  case $1 in
+    run-start | run-resume) EV_REQ='spec_revision budget_start' ;;
+    station-start) EV_REQ= ;;
+    station-end | run-end) EV_REQ=outcome ;;
+    worker-start) EV_REQ='harness model process_start brief' EV_OPT='effort capture' ;;
+    worker-end) EV_REQ='harness model process_start process_exit exit result' EV_OPT='effort capture tokens usage' ;;
+    check) EV_REQ='command head start end exit source' ;;
+    finding-census) EV_REQ='verdict round blocking advisory head' ;;
+    recovery) EV_REQ='failure hypothesis next' ;;
+    label-change) EV_REQ='before after' ;;
+    blocker | unblock) EV_REQ='reason condition' ;;
+    telemetry-gap) EV_REQ='what error' ;;
+    tool-call) EV_REQ='tool command start end' EV_OPT='exit outcome' ;;
+    question) EV_REQ='round number text blocker_url' ;;
+    answer) EV_REQ='round number answer_url source' ;;
+    question-delivery) EV_REQ='round number outcome evidence' ;;
+    artifact) EV_REQ='type ref' ;;
+    *) return 1 ;;
+  esac
+}
+
+# ev_json VALUE: VALUE as a JSON string.
+ev_json() {
+  local v=${1//\\/\\\\}
+  v=${v//\"/\\\"} v=${v//$'\n'/\\n} v=${v//$'\t'/\\t} v=${v//$'\r'/\\r}
+  printf '"%s"' "$v"
+}
+
+# ev_us TIME: set EV_US to TIME in microseconds since 1970.
+ev_us() {
+  local t=$1 f y m d
+  f=${t#???????????????????} f=${f#.} f=${f%Z}000000 f=${f:0:6}
+  y=$((10#${t:0:4})) m=$((10#${t:5:2})) d=$((10#${t:8:2}))
+  [ "$m" -gt 2 ] || { y=$((y - 1)) m=$((m + 12)); }
+  d=$((365 * y + y / 4 - y / 100 + y / 400 + (153 * (m - 3) + 2) / 5 + d - 719469))
+  EV_US=$((((d * 24 + 10#${t:11:2}) * 60 + 10#${t:14:2}) * 60 + 10#${t:17:2}))$f
+}
+
+# ev_one_of FIELD VALUE WORD...
+ev_one_of() {
+  local f=$1 v=$2 w
+  shift 2
+  for w in "$@"; do [ "$v" != "$w" ] || return 0; done
+  die "event: $f must be one of: $* (got: $v)"
+}
+
+# EV_FUNCS is what the programs of event and ledger share: the JSON reader and the text of a value.
+EV_FUNCS=$RED_FUNCS'BEGIN {
+  SCALAR = "^(true|false|null|-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][-+]?[0-9]+)?)$"
+  BARE = "-+.0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+}
+# parse(s): 1 when s is one JSON object; its members are then in MEM, at object 1.
+function parse(s) {
+  split("", OPAR); split("", OKEY); split("", VPAR); split("", VKEY); split("", VEND); split("", ISKEY); split("", MEM)
+  P = 1
+  return lex(s) && TK[1] == "{" && pobj(0) && P == NT + 1
+}
+# dec(t): the text of token t; a \u escape other than the ones named here stays as written.
+function dec(t) {
+  if (substr(t, 1, 1) != "\"") return t
+  t = substr(t, 2, length(t) - 2)
+  if (!index(t, "\\")) return t
+  gsub(/\\\\/, "\001", t); gsub(/\\"/, "\"", t); gsub(/\\\//, "/", t); gsub(/\\n/, "\n", t); gsub(/\\t/, "\t", t)
+  gsub(/\\r/, "\r", t); gsub(/\\u00[bB]7/, "·", t); gsub(/\\u2014/, "—", t)
+  return swap(t, "\001", "\\")
+}
+function g(k) { return dec(mget(1, k)) }
+'
+
+# The check-time program: reads a capture stream and prints START<TAB>END for the one shell call
+# whose command is ENVIRON["EV_CMD"], exactly or followed by the check-log redirect to a file
+# (to EV_LOG when it is set). Prints nothing when no completed call, or more than one call, matches.
+CT_AWK=$EV_FUNCS'BEGIN {
+  C = ENVIRON["EV_CMD"]; L = ENVIRON["EV_LOG"]
+}
+function hit(s,   r) {
+  if (s == C) return L == ""
+  if (substr(s, 1, length(C) + 3) != C " > ") return 0
+  r = substr(s, length(C) + 4)
+  if (substr(r, length(r) - 4) != " 2>&1") return 0
+  r = substr(r, 1, length(r) - 5)
+  return L == "" ? (r != "" && r !~ /[ \t\n;|&]/) : r == L
+}
+function begin(id, cmd) { if (cmd != "" && !(id in S) && hit(dec(cmd))) { S[id] = ISO; hits++ } }
+function finish(id) { if ((id in S) && !(id in E)) { E[id] = ISO; res = S[id] "\t" ISO } }
+index($0, "tool_use") || index($0, "tool_result") || index($0, "\"item.") {
+  i = index($0, "\t"); if (!i) next
+  ISO = substr($0, 1, i - 1); r = substr($0, i + 1)
+  i = index(r, "\t"); if (!i || !parse(substr(r, i + 1))) next
+  t = mget(1, "type")
+  if (t == "\"item.started\"" || t == "\"item.completed\"") {
+    if (!((1, "item") in MEM) || TK[o = MEM[1, "item"]] != "{") next
+    if (t == "\"item.started\"") begin(mget(o, "id"), mget(o, "command")); else finish(mget(o, "id"))
+    next
+  }
+  for (i = 1; i <= NT; i++) {
+    if (TK[i] != "{") continue
+    t = mget(i, "type")
+    if (t == "\"tool_result\"") finish(mget(i, "tool_use_id"))
+    else if (t == "\"tool_use\"" && mget(i, "name") == "\"Bash\"" && ((i, "input") in MEM) && TK[MEM[i, "input"]] == "{") begin(mget(i, "id"), mget(MEM[i, "input"], "command"))
+  }
+}
+END { if (hits == 1 && res != "") print res }
+'
+
+cmd_event() {
+  local a val f v kind= events= delivery= station= attempt= time= cap= log= seen= line nl= names=' ' out i s e miss=
+  local -a F=() V=()
+  while [ $# -gt 0 ]; do
+    a=$1
+    case $a in
+      --kind | --events | --delivery | --station | --attempt | --time | --capture | --log | --file)
+        [ $# -ge 2 ] || die "event: $a needs a value"
+        val=$2
+        shift 2 ;;
+      [a-z]*=*) val=$a a=field; shift ;;
+      *) die "event: unknown argument: $a" ;;
+    esac
+    case $a in
+      field | --file)
+        f=${val%%=*} v=${val#*=}
+        [ "$f" != "$val" ] || die "event: --file must have the form NAME=PATH: $val"
+        if [ "$a" = --file ]; then
+          need_abs --file "$v"
+          [ -f "$v" ] && [ -r "$v" ] || die "event: cannot read --file: $v"
+          v=$(cat -- "$v")
+        fi
+        case $names in *" $f "*) die "event: $f given twice" ;; esac
+        names="$names$f " F+=("$f") V+=("$v")
+        continue ;;
+    esac
+    case $val in '' | *[[:cntrl:]]*) die "event: $a is empty or holds a control character" ;; esac
+    case " $seen " in *" $a "*) die "event: $a given twice" ;; esac
+    seen="$seen $a"
+    case $a in
+      --kind) kind=$val ;;
+      --events)
+        need_abs "$a" "$val"
+        case $val in */events.jsonl) ;; *) die "--events must be an absolute path ending in /events.jsonl: $val" ;; esac
+        events=$val ;;
+      --delivery) [[ $val =~ $DELIV_RE ]] || die "--delivery must have the form OWNER/REPO#N: $val"; delivery=$val ;;
+      --station) case $EV_STAGES in *" $val "*) station=$val ;; *) die "event: --station is not a stage name: $val" ;; esac ;;
+      --attempt) [[ $val =~ $EV_ATT_RE ]] || die "event: --attempt is not an Attempt cell or —: $val"; attempt=$val ;;
+      --time) [[ $val =~ $EV_TIME_RE ]] || die "event: --time must be YYYY-MM-DDTHH:MM:SSZ: $val"; time=$val ;;
+      --capture) need_abs "$a" "$val"; [ -d "$val" ] || die "event: --capture is not a directory: $val"; cap=$val ;;
+      --log) log=$val ;;
+    esac
+  done
+  for a in kind events delivery station attempt; do [ -n "${!a}" ] || die "event: --$a is required"; done
+  ev_spec "$kind" || die "event: unknown --kind: $kind"
+  if [ -n "$cap" ]; then
+    [ "$kind" = check ] || die "event: --capture is only for --kind check"
+    EV_REQ='command head exit source'
+  else
+    [ -z "$log" ] || die "event: --log needs --capture"
+  fi
+  for f in ${F[@]+"${F[@]}"}; do
+    case " $EV_REQ $EV_OPT " in *" $f "*) ;; *) die "event: $kind has no field: $f (it takes: $EV_REQ${EV_OPT:+, and optionally $EV_OPT})" ;; esac
+  done
+  for f in $EV_REQ; do case $names in *" $f "*) ;; *) miss="$miss $f" ;; esac; done
+  [ -z "$miss" ] || die "event: $kind needs:$miss (an unobserved value is unknown)"
+  if [ "$kind" = tool-call ]; then
+    case $names in *' exit '*) i=1 ;; *) i=0 ;; esac
+    case $names in *' outcome '*) i=$((i + 1)) ;; esac
+    [ "$i" -ne 0 ] || die "event: tool-call needs: exit or outcome"
+    [ "$i" -ne 2 ] || die "event: tool-call takes exit or outcome, not both"
+  fi
+
+  line= s= e=
+  for ((i = 0; i < ${#F[@]}; i++)); do
+    f=${F[i]} v=${V[i]}
+    case $f in
+      before | after) ;;
+      *) [ -n "$v" ] || die "event: $f is empty (an unobserved value is unknown)" ;;
+    esac
+    out=${v//[$'\n\t\r']/}
+    case $out in *[[:cntrl:]]*) die "event: $f holds a control character" ;; esac
+    out=
+    case $f in
+      start | end | process_start | process_exit | budget_start)
+        [ "$v" = unknown ] || [[ $v =~ $EV_TIME_RE ]] || die "event: $f must be YYYY-MM-DDTHH:MM:SSZ or unknown: $v" ;;
+      exit | blocking | advisory | tokens)
+        if [[ $v =~ ^(0|-?[1-9][0-9]*)$ ]]; then out=$v; elif [ "$v" != unknown ]; then die "event: $f must be an integer or unknown: $v"; fi ;;
+      number) [[ $v =~ ^[1-9][0-9]*$ ]] || die "event: number must be a positive integer: $v"; out=$v ;;
+      round)
+        if [[ $v =~ ^[1-9][0-9]*$ ]]; then out=$v; else case $kind in finding-census) ;; *) die "event: round must be a positive integer: $v" ;; esac; fi ;;
+      before | after)
+        while [ -n "$v" ]; do a=${v%%,*}; out="$out${out:+,}$(ev_json "$a")"; [ "$a" != "$v" ] || break; v=${v#*,}; done
+        out="[$out]" ;;
+      source) case $kind in check) ev_one_of source "$v" coordinator worker ;; *) ev_one_of source "$v" comment relay auto-accepted ;; esac ;;
+      tool) ev_one_of tool "$v" worker check wait ;;
+      outcome)
+        case $kind in
+          tool-call) ev_one_of outcome "$v" settled exited timeout interrupted ;;
+          question-delivery) ev_one_of outcome "$v" presented failed handed-off not-attempted ;;
+        esac ;;
+    esac
+    case $f in start) s=$v ;; end) e=$v ;; command) EV_CMD=$v ;; esac
+    line="$line,\"$f\":${out:-$(ev_json "$v")}"
+  done
+  if [ -n "$cap" ]; then
+    s=unknown e=unknown
+    if [ -r "$cap/stream" ]; then
+      out=$(EV_CMD=$EV_CMD EV_LOG=$log LC_ALL=C awk "$CT_AWK" "$cap/stream" 2>/dev/null)
+      [ -z "$out" ] || s=${out%%$'\t'*} e=${out#*$'\t'}
+      [[ $s =~ $EV_TIME_RE ]] && [[ $e =~ $EV_TIME_RE ]] || s=unknown e=unknown
+    fi
+    line="$line,\"start\":\"$s\",\"end\":\"$e\""
+  fi
+  case $kind in
+    check | tool-call)
+      out='"unknown"'
+      if [ "$s" != unknown ] && [ "$e" != unknown ]; then
+        ev_us "$s"; a=$EV_US; ev_us "$e"; a=$((EV_US - a))
+        [ "$a" -ge 0 ] || die "event: end is before start: $s $e"
+        printf -v out '%d.%06d' $((a / 1000000)) $((a % 1000000))
+      fi
+      line="$line,\"duration_s\":$out"
+      [ "$kind" = check ] || line="$line,\"source\":\"coordinator\"" ;;
+    answer)
+      if [ -e "$events" ]; then
+        # A repeated observation of the same answer writes no event.
+        out=$(LC_ALL=C awk "$AN_AWK" "$events") || { printf 'launch.sh: event: telemetry failed: cannot read %s\n' "$events" >&2; exit 1; }
+        for ((i = 0; i < ${#F[@]}; i++)); do case ${F[i]} in round) s=${V[i]} ;; number) e=${V[i]} ;; answer_url) v=${V[i]} ;; esac; done
+        case $'\n'$out$'\n' in *$'\n'"$s $e $v"$'\n'*) echo 'launch.sh: event: this answer is already recorded; nothing written'; exit 0 ;; esac
+      fi ;;
+  esac
+  [ -n "$time" ] || { rc_now; time=$RC_ISO; }
+  # An unfinished last line must not swallow this event.
+  [ -z "$(tail -c 1 -- "$events" 2>/dev/null)" ] || nl=$'\n'
+  umask 077
+  printf '%s{"time":"%s","kind":"%s","delivery":%s,"station":"%s","attempt":"%s"%s}\n' "$nl" "$time" "$kind" "$(ev_json "$delivery")" "$station" "$attempt" "$line" \
+    2>/dev/null >>"$events" || { printf 'launch.sh: event: telemetry failed: cannot append to %s\n' "$events" >&2; exit 1; }
+  exit 0
+}
+
+# ---- ledger: rebuild the attempts section; references/telemetry.md ("## Attempts") owns its meaning ----
+
+# AN_AWK prints ROUND NUMBER URL for each answer event. LG_AWK reads events.jsonl and prints the
+# section body: the attempt table, the Total row, the date line and the notes. It reads usage from
+# each worker's capture. Seconds are whole: a time is cut to its second before any arithmetic.
+AN_AWK=$EV_FUNCS'index($0, "answer") && parse($0) && g("kind") == "answer" { print g("round") " " g("number") " " g("answer_url") }'
+LG_AWK=$EV_FUNCS'BEGIN {
+  n = split(VERS, a, " ")
+  for (i = 1; i <= n; i++) { j = index(a[i], "="); VER[substr(a[i], 1, j - 1)] = substr(a[i], j + 1) }
+  HM = ENVIRON["HOME"]; adm = "unknown"; TEND = "unknown"
+}
+function known(t) { return t ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]([.][0-9]+)?Z$/ }
+function sec(t,   y, m, d) {
+  y = substr(t, 1, 4) + 0; m = substr(t, 6, 2) + 0; d = substr(t, 9, 2) + 0
+  if (m < 3) { y--; m += 12 }
+  d = 365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * (m - 3) + 2) / 5) + d - 719469
+  return ((d * 24 + substr(t, 12, 2)) * 60 + substr(t, 15, 2)) * 60 + substr(t, 18, 2)
+}
+function wall(s) {
+  if (s !~ /^[0-9]+$/) return s
+  if (s < 60) return s "s"
+  if (s < 3600) return int(s / 60) "m" sprintf("%02d", s % 60) "s"
+  return int(s / 3600) "h" sprintf("%02dm%02ds", int(s % 3600 / 60), s % 60)
+}
+function commas(v,   o) {
+  if (v !~ /^[0-9]+$/) return v
+  o = ""
+  while (length(v) > 3) { o = "," substr(v, length(v) - 2) o; v = substr(v, 1, length(v) - 3) }
+  return v o
+}
+# cell(t): a time cell; DAY is the current date of the reading order.
+function cell(t,   d, c) {
+  if (!known(t)) return "unknown"
+  d = substr(t, 1, 10); c = substr(t, 12, 8)
+  if (DAY == "") { DAY = d; FIRST = d }
+  if (d == DAY) return c
+  DAY = d
+  return d " " c
+}
+function row(   k) {
+  k = g("station") SUBSEP AT
+  if (!(k in IDX)) { IDX[k] = ++NR_; ST[NR_] = g("station"); AN[NR_] = AT }
+  return IDX[k]
+}
+# usage(r): TOK and NOTE of worker row r, from its capture, else from its worker-end event.
+function usage(r,   f, l, last, h, o, i, k, v, U) {
+  TOK[r] = (ETOK[r] ~ /^[0-9]+$/) ? ETOK[r] : "unknown"; NOTE[r] = EUSE[r] == "" ? "usage=unknown" : EUSE[r]
+  h = HA[r]
+  if (CA[r] == "" || CA[r] == "unknown" || (h != "claude" && h != "codex")) return
+  f = CA[r] "/stdout"; last = ""; i = 0
+  while ((getline l < f) > 0) if (index(l, h == "claude" ? "\"type\":\"result\"" : "\"turn.completed\"") && parse(l) && mget(1, "type") == (h == "claude" ? "\"result\"" : "\"turn.completed\"")) { last = l; i++ }
+  close(f)
+  if (i != 1 || !parse(last) || !((1, "usage") in MEM) || TK[o = MEM[1, "usage"]] != "{") return
+  NOTE[r] = ""
+  for (i = o + 1; i <= VEND[o]; i++) if (VPAR[i] == o && TK[i] == "b" && TT[i] ~ /^[0-9]+$/ && MEM[o, VKEY[i]] == i) { U[VKEY[i]] = TT[i]; NOTE[r] = NOTE[r] (NOTE[r] == "" ? "" : " ") VKEY[i] "=" TT[i] }
+  if (mget(1, "num_turns") ~ /^[0-9]+$/) NOTE[r] = NOTE[r] " num_turns=" mget(1, "num_turns")
+  if (("input_tokens" in U) && ("output_tokens" in U)) {
+    v = U["input_tokens"] + U["output_tokens"]
+    if (h == "claude") v += U["cache_creation_input_tokens"] + U["cache_read_input_tokens"]
+    TOK[r] = sprintf("%.0f", v)
+  }
+  if (NOTE[r] == "") NOTE[r] = "usage=unknown"
+}
+function lasterr(r,   f, l, o) {
+  o = "unknown"
+  if (CA[r] == "" || CA[r] == "unknown") return o
+  f = CA[r] "/stderr"
+  while ((getline l < f) > 0) if (l ~ /[^ \t]/) o = l
+  close(f)
+  gsub(/[\001-\037]/, " ", o); gsub(/[\200-\377]/, "?", o); gsub(/;/, ",", o)
+  if (HM != "") o = rep(o, HM, "~")
+  return length(o) > 300 ? substr(o, 1, 300) "..." : o
+}
+/^[ \t\r]*$/ { next }
+index($0, "\"source\":\"worker\"") && index($0, "\"kind\":\"tool-call\"") { next }
+{
+  if (!parse($0) || g("kind") == "") { print "launch.sh: ledger: malformed event line " NR " is not in the ledger" >"/dev/stderr"; next }
+  K = g("kind"); T = g("time"); AT = g("attempt")
+  if (AT == "") AT = "—"
+  if (K == "label-change" && after_ready()) TEND = T
+  if (K == "blocker" && index(g("reason"), "review-exhausted") == 1) TEND = T
+  if (K == "station-start") TEND = "unknown"
+  if (AT == "—") next
+  if (K == "station-start") { r = row(); if (!(r in SS)) SS[r] = T }
+  else if (K == "station-end") { r = row(); SE[r] = T }
+  else if (K == "worker-start") { r = row(); PS[r] = g("process_start"); PE[r] = "unknown"; HA[r] = g("harness"); MO[r] = g("model"); EF[r] = g("effort"); CA[r] = g("capture"); EX[r] = "unknown"; ETOK[r] = EUSE[r] = "" }
+  else if (K == "worker-end") { r = row(); PS[r] = g("process_start"); PE[r] = g("process_exit"); HA[r] = g("harness"); MO[r] = g("model"); EF[r] = g("effort"); CA[r] = g("capture"); EX[r] = g("exit"); ETOK[r] = g("tokens"); EUSE[r] = g("usage") }
+  else if (K == "tool-call" && g("tool") == "wait" && AT ~ /^CI wait /) { r = row(); if (!(r in SS)) SS[r] = g("start"); SE[r] = g("end") }
+  else if (K == "recovery" && AT ~ /^probe /) { r = row(); BAD[r] = 1 }
+}
+# after_ready(): the after list of the current label-change event holds the ready label.
+function after_ready(   o, i) {
+  if (!((1, "after") in MEM)) return 0
+  o = MEM[1, "after"]
+  for (i = o; i <= VEND[o]; i++) if (TT[i] == "\"foreman:ready-to-deploy\"") return 1
+  return 0
+}
+END {
+  for (i = 1; i <= NR_; i++) {
+    W = i in PS
+    S[i] = (i in SS) && known(SS[i]) ? SS[i] : (W && known(PS[i]) ? PS[i] : "unknown")
+    E[i] = (i in SE) && known(SE[i]) ? SE[i] : (W && known(PE[i]) ? PE[i] : "unknown")
+    OBS[i] = (i in SS) && (i in SE) && known(SS[i]) && known(SE[i])
+    WK[i] = !W ? "—" : (known(PS[i]) && known(PE[i]) && sec(PE[i]) >= sec(PS[i]) ? sec(PE[i]) - sec(PS[i]) : "unknown")
+    KEY[i] = S[i] != "unknown" ? sec(S[i]) : (i > 1 ? KEY[i - 1] : 0)
+  }
+  # Spec admission is the end of the last triage attempt before ready first started.
+  s = 0
+  for (i = 1; i <= NR_; i++) if (ST[i] == "ready" && AN[i] !~ /^probe / && (i in SS) && known(SS[i]) && (!s || sec(SS[i]) < sec(SS[s]))) s = i
+  for (i = 1; i <= NR_; i++) if (s && ST[i] == "triage" && (i in SE) && known(SE[i]) && sec(SE[i]) <= sec(SS[s]) && (!known(adm) || sec(SE[i]) > sec(adm))) adm = SE[i]
+  for (i = 1; i <= NR_; i++) {
+    CO[i] = !OBS[i] ? "not timed" : (WK[i] == "unknown" ? "unknown" : sec(E[i]) - sec(S[i]) - (WK[i] == "—" ? 0 : WK[i]))
+    if (OBS[i] && ST[i] == "pre-merge" && AN[i] ~ /^[0-9]+$/)
+      for (j = i + 1; j <= NR_; j++) {
+        if (ST[j] != "pre-merge" || AN[j] ~ /^[0-9]+$/) { if (ST[j] == "pre-merge") break; continue }
+        if (S[j] == "unknown" || E[j] == "unknown") CO[i] = "unknown"
+        else if (CO[i] != "unknown") CO[i] -= sec(E[j]) - sec(S[j])
+      }
+    if (CO[i] ~ /^-/) CO[i] = 0
+    if (i in PS) usage(i); else TOK[i] = "—"
+  }
+  # A stable insertion sort by start: a row with no start stays after the row recorded before it.
+  for (i = 1; i <= NR_; i++) { for (j = i; j > 1 && KEY[O[j - 1]] > KEY[i]; j--) O[j] = O[j - 1]; O[j] = i }
+  print "| Stage | Attempt | Start | End | Worker | Coord | Harness | Tokens |"
+  print "| --- | --- | --- | --- | --- | --- | --- | --- |"
+  tw = tc = tt = 0; last = "unknown"
+  for (k = 1; k <= NR_; k++) {
+    i = O[k]
+    if (AN[i] ~ /^probe / && ((i in BAD) || EX[i] ~ /^-?[1-9]/)) AN[i] = AN[i] " fail"
+    m = MO[i]; sub(/^claude-/, "", m)
+    s = cell(S[i]); e = cell(E[i])
+    print "| " ST[i] " | " AN[i] " | " s " | " e " | " wall(WK[i]) " | " wall(CO[i]) " | " ((i in PS) ? HA[i] " " m : "coordinator") " | " commas(TOK[i]) " |"
+    if (WK[i] == "unknown") tw = "unknown"; else if (tw != "unknown" && WK[i] != "—") tw += WK[i]
+    if (CO[i] == "unknown") tc = "unknown"; else if (tc != "unknown" && CO[i] != "not timed") tc += CO[i]
+    if (TOK[i] == "unknown") tt = "unknown"; else if (tt != "unknown" && TOK[i] != "—") tt += TOK[i]
+    if (E[i] != "unknown" && (last == "unknown" || sec(E[i]) > sec(last))) last = E[i]
+  }
+  if (!known(TEND)) TEND = last
+  s = cell(adm); e = cell(TEND)
+  print "| **Total** | — | " s " | " e " | " wall(tw) " | " wall(tc) " | — | " commas(tt == "unknown" ? tt : sprintf("%.0f", tt)) " |"
+  print ""
+  print "Date " (FIRST == "" ? "unknown" : FIRST) " UTC · End-to-end " (known(adm) && known(TEND) && sec(TEND) >= sec(adm) ? wall(sec(TEND) - sec(adm)) : "unknown")
+  print ""
+  for (k = 1; k <= NR_; k++) {
+    i = O[k]
+    if (!(i in PS)) { print "- " ST[i] " " AN[i] ": coordinator"; continue }
+    print "- " ST[i] " " AN[i] ": " HA[i] " " ((HA[i] in VER) ? VER[HA[i]] : "unknown") " " MO[i] " " (EF[i] == "" ? "unknown" : EF[i]) "; " (EX[i] ~ /^-?[1-9]/ ? "exit=" EX[i] " error=" lasterr(i) "; " : "") NOTE[i]
+  }
+}
+'
+
+cmd_ledger() {
+  local a val events= ledger= vers= seen= body old tmp l in= lost=
+  while [ $# -gt 0 ]; do
+    a=$1
+    case $a in --events | --ledger | --version) ;; *) die "ledger: unknown argument: $a" ;; esac
+    [ $# -ge 2 ] || die "ledger: $a needs a value"
+    val=$2
+    shift 2
+    if [ "$a" = --version ]; then
+      [[ $val =~ ^[a-z][a-z-]*=[A-Za-z0-9._+-]+$ ]] || die "ledger: --version must have the form HARNESS=VERSION: $val"
+      vers="$vers $val"
+      continue
+    fi
+    need_abs "$a" "$val"
+    case " $seen " in *" $a "*) die "ledger: $a given twice" ;; esac
+    seen="$seen $a"
+    case $a in --events) events=$val ;; --ledger) ledger=$val ;; esac
+  done
+  [ -n "$events" ] || die "ledger: --events is required"
+  [ -n "$ledger" ] || die "ledger: --ledger is required"
+  [ -f "$events" ] && [ -r "$events" ] || die "ledger: cannot read --events: $events"
+  if [ -L "$ledger" ] || { [ -e "$ledger" ] && ! { [ -f "$ledger" ] && [ -r "$ledger" ]; }; }; then die "ledger: not a readable regular file: $ledger"; fi
+  body=$(LC_ALL=C awk -v VERS="$vers" "$LG_AWK" "$events") && [ -n "$body" ] || { echo 'launch.sh: ledger: telemetry failed: cannot build the table; ledger unchanged' >&2; exit 1; }
+  umask 077
+  tmp=$(mktemp "$(dirname -- "$ledger")/.ledger.XXXXXX") || die "ledger: cannot create a temp file beside $ledger"
+  if [ -e "$ledger" ]; then
+    # An attempt that the ledger has and the event log lost is never dropped.
+    while IFS= read -r l; do
+      case $l in '## Attempts') in=1; continue ;; '## '*) in= ;; esac
+      case $l in
+        '| Stage | Attempt |'*) [ -n "$in" ] || lost="$lost"$'\n'"a table outside ## Attempts" ;;
+        '| --- |'* | '| **Total** |'*) ;;
+        '| '*' | '*' |'*)
+          [ -n "$in" ] || continue
+          a=${l#'| '} val=${a#*' | '} a="| ${a%%' | '*} | ${val%%' | '*}" a=${a%' fail'}
+          case $'\n'$body in *$'\n'"$a |"* | *$'\n'"$a fail |"*) ;; *) lost="$lost"$'\n'"${a#'| '}" ;; esac ;;
+      esac
+    done <"$ledger"
+    if [ -n "$lost" ]; then
+      rm -f -- "$tmp"
+      printf 'launch.sh: ledger: the ledger holds what the event log does not; ledger unchanged:%s\n' "$lost" >&2
+      exit 1
+    fi
+  fi
+  if { if [ -e "$ledger" ]; then
+      BODY=$body LC_ALL=C awk '
+        function put() { print "## Attempts\n\n" ENVIRON["BODY"]; done = 1 }
+        $0 == "## Attempts" && !done { put(); skip = 1; next }
+        skip && /^## / { skip = 0; print "" }
+        !skip { print; blank = ($0 == "") }
+        END { if (!done) { if (NR && !blank) print ""; put() } }' "$ledger"
+    else printf '## Attempts\n\n%s\n' "$body"; fi; } >"$tmp" && mv -f -- "$tmp" "$ledger"; then exit 0; fi
+  rm -f -- "$tmp"
+  printf 'launch.sh: ledger: telemetry failed: cannot write %s\n' "$ledger" >&2
+  exit 1
+}
+
 SEEN_W= CWT=
 case ${1-} in
   write) shift; cmd_write "$@" ;;
@@ -1366,5 +1875,7 @@ case ${1-} in
   grant) shift; cmd_grant "$@" ;;
   pack) shift; cmd_pack "$@" ;;
   run-check) shift; cmd_run_check "$@" ;;
-  *) die "usage: launch.sh write|check|grant|pack|run-check ... (see the header of scripts/launch.sh)" ;;
+  event) shift; cmd_event "$@" ;;
+  ledger) shift; cmd_ledger "$@" ;;
+  *) die "usage: launch.sh write|check|grant|pack|run-check|event|ledger ... (see the header of scripts/launch.sh)" ;;
 esac
