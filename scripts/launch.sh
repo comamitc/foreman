@@ -1805,7 +1805,7 @@ END {
     E[i] = (i in SE) && known(SE[i]) ? SE[i] : (W && known(PE[i]) ? PE[i] : "unknown")
     OBS[i] = (i in SS) && (i in SE) && known(SS[i]) && known(SE[i])
     WK[i] = !W ? "—" : (known(PS[i]) && known(PE[i]) && sec(PE[i]) >= sec(PS[i]) ? sec(PE[i]) - sec(PS[i]) : "unknown")
-    KEY[i] = S[i] != "unknown" ? sec(S[i]) : (i > 1 ? KEY[i - 1] : 0)
+    KEY[i] = S[i] != "unknown" ? sec(S[i]) : (E[i] != "unknown" ? sec(E[i]) : (i > 1 ? KEY[i - 1] : 0))
   }
   # Spec admission is the end of the last triage attempt before ready first started.
   s = 0
@@ -1828,9 +1828,10 @@ END {
       split(ON[k], a, " ")
       OV[i] = a[1] == HA[i] && a[2] != "" ? a[2] : "unknown"
       if (!(i in REP) && a[1] == HA[i] && a[3] != "" && a[3] != "unknown") MO[i] = a[3]
+      if (EF[i] == "" && a[1] == HA[i] && a[4] != "") { EF[i] = a[4]; sub(/;$/, "", EF[i]) }
     } else TOK[i] = "—"
   }
-  # A stable insertion sort by start: a row with no start stays after the row recorded before it.
+  # A stable insertion sort by start, else end: a row with neither stays after the row recorded before it.
   for (i = 1; i <= NR_; i++) { for (j = i; j > 1 && KEY[O[j - 1]] > KEY[i]; j--) O[j] = O[j - 1]; O[j] = i }
   print "| Stage | Attempt | Start | End | Worker | Coord | Harness | Tokens |"
   print "| --- | --- | --- | --- | --- | --- | --- | --- |"

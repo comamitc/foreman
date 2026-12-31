@@ -2002,7 +2002,7 @@ EV5() { # an append that fails is reported and exits 1
 
 LG7() { # what the ledger holds outlives a lost capture and an omitted version; an empty log gives unknown totals
   lg_full >"$LGE"; rm -f "$LGL"; lg || return 1
-  sed "s|$T/lg/|$T/lg/gone/|g" "$LGE" >"$T/lg/e2" && mv "$T/lg/e2" "$LGE"
+  sed "s|$T/lg/|$T/lg/gone/|g; s/\"effort\":\"high\",//" "$LGE" >"$T/lg/e2" && mv "$T/lg/e2" "$LGE"
   bash "$LAUNCH_SH" ledger --events "$LGE" --ledger "$LGL" || return 1
   diff "$T/exp/lg" "$LGL" || return 1
   bash "$LAUNCH_SH" ledger --events "$LGE" --ledger "$LGL" --version 'claude=2.1.358 (Claude Code)' --version 'codex=codex-cli 0.166.0' || return 1
