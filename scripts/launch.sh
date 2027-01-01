@@ -1904,6 +1904,7 @@ cmd_ledger() {
     if [ -n "$lost" ]; then
       rm -f -- "$tmp"
       printf 'launch.sh: ledger: the ledger holds what the event log does not; ledger unchanged:%s\n' "$lost" >&2
+      echo 'launch.sh: ledger: for an attempt, append its events with the values the ledger shows, else unknown, with --time for each station bound, and no station event whose time is unknown; for a table with no heading, put "## Attempts" above it; then run this again' >&2
       exit 1
     fi
   fi
