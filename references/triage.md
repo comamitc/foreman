@@ -18,6 +18,8 @@
    A choice that no user or caller of the product can observe is the plan's,
    not a node.
    Settle each node in exactly one of three ways: Evidence, Default, or Ask.
+   A product question that a later stage raises is a node too: settle it here
+   before you ask it.
    Where this file says how a kind of node settles, that holds. For any other
    node, take the first way that fits.
    Evidence: the answer is observable, and the source is recorded.

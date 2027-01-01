@@ -44,7 +44,7 @@ A repaired blocker needs a closure proof: red at the reviewed head, green at the
 
 ### D1. Cover realistic inputs
 
-Cover every input that real use can produce, including empty, zero, negative, repeated, late and malformed ones. Do not ask about or block on a value that cannot physically occur, such as a clock reading of 2^100 seconds. Such a value may be handled or refused, whichever is simpler. An input that a stranger can send is realistic, however odd.
+Cover every input that real use can produce, including empty, zero, negative, repeated, late and malformed ones. Do not ask about or block on a value that cannot physically occur, such as a clock reading of 2^100 seconds. If the simplest code does not handle such a value, refuse it where it enters, with the repository's usual error. An input that a stranger can send is realistic, however odd.
 
 ### D2. Change only what the issue asks
 
