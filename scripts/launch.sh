@@ -1767,7 +1767,7 @@ function usage(r,   f, l, last, h, o, i, k, v, U) {
 }
 # The ledger comes first: OT and ON keep the tokens and the note that its section holds for each attempt.
 FILENAME == LED && LED != "" {
-  if ($0 ~ /^## /) ins = ($0 == "## Attempts")
+  if ($0 ~ /^#/) ins = ($0 == "## Attempts")
   if (!ins) next
   if ($0 ~ /^[|] [a-z]/ && split($0, a, " [|] ") >= 8) { sub(/^[|] /, "", a[1]); sub(/ [|]$/, "", a[8]); gsub(/,/, "", a[8]); sub(/ fail$/, "", a[2]); OT[a[1] " " a[2]] = a[8] }
   else if ($0 ~ STG && (i = index($0, ": "))) { k = substr($0, 3, i - 3); sub(/ fail$/, "", k); ON[k] = substr($0, i + 2) }
@@ -1779,7 +1779,7 @@ index($0, "\"source\":\"worker\"") && index($0, "\"kind\":\"tool-call\"") { next
   if (!parse($0) || g("kind") == "") { print "launch.sh: ledger: malformed event line " FNR " is not in the ledger" >"/dev/stderr"; next }
   K = g("kind"); T = g("time"); AT = g("attempt")
   if (AT == "") AT = "—"
-  if (K == "label-change" && ready_in("after") && (!ready_in("before") || TEND == "unknown")) TEND = T
+  if (K == "label-change" && ready_in("after") && !ready_in("before")) TEND = T
   if (K == "blocker" && index(g("reason"), "review-exhausted") == 1) TEND = T
   if (K == "station-start") TEND = "unknown"
   if (AT == "—") next
@@ -1918,7 +1918,7 @@ cmd_ledger() {
   fi
   if { if [ -e "$ledger" ]; then
       BODY=$body LC_ALL=C awk '
-        BEGIN { note = "^- (triage|ready|planning|plan-review|implementing|review|fix|pre-merge|ready-to-deploy) ([1-9]|r[1-9]|probe |correction|CI wait |repair )[^:]*: (coordinator$|.*; )" }
+        BEGIN { note = "^- (triage|ready|planning|plan-review|implementing|review|fix|pre-merge|ready-to-deploy) ([1-9]|r[1-9]|probe |correction|CI wait |repair )[^:]*: (coordinator$|[^ ;]+ [^ ;]+ [^ ;]+ [^ ;]+; )" }
         function put() { print "## Attempts\n\n" ENVIRON["BODY"]; done = 1 }
         $0 == "## Attempts" && !done { put(); skip = 1; next }
         # The section is only what this script writes; the first other line ends it and stays.

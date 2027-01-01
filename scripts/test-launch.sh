@@ -2017,7 +2017,9 @@ LG7() { # what the ledger holds outlives a lost capture and an omitted version; 
 LG9() { # a reported model of a prose worker is shown in place of the requested one; an effort the ledger holds outlives unknown
   le 2027-01-01T01:01:00Z fix 1 worker-end "$(lw omp want '' 2027-01-01T01:00:00Z 2027-01-01T01:01:00Z 0),\"reported_model\":\"got\"" >"$LGE"
   rm -f "$LGL"; lg && grep -qF '| omp got |' "$LGL" && grep -qF 'omp unknown got high;' "$LGL" || { cat "$LGL"; return 1; }
-  sed 's/"effort":"high"/"effort":"unknown"/' "$LGE" >"$T/lg/e2" && mv "$T/lg/e2" "$LGE"; lg && grep -qF 'omp unknown got high;' "$LGL" || { cat "$LGL"; return 1; }
+  sed 's/"effort":"high"/"effort":"unknown"/' "$LGE" >"$T/lg/e2" && mv "$T/lg/e2" "$LGE"
+  printf '### Operator notes\n- fix 1: looks slow to me; see log\n' >>"$LGL"
+  lg && grep -qF 'omp unknown got high;' "$LGL" && grep -qxF -- '- fix 1: looks slow to me; see log' "$LGL" || { cat "$LGL"; return 1; }
 }
 LG8() { # a worker-end written by hand keeps the capture and effort its worker-start gave
   { le 2027-01-01T01:00:00Z planning 1 worker-start '"harness":"claude","model":"m","effort":"high","capture":"'"$T/lg/c1"'","process_start":"2027-01-01T01:00:00Z"'
@@ -2092,8 +2094,8 @@ LG2() { # text around the section stays byte for byte
   lg && { cat "$T/exp/lg"; printf '\nDelivery: q presented\n- unlocked t: ran\n# P\n### R\n'; } | diff - "$LGL" || return 1
   lg && [ "$(tail -n 5 "$LGL")" = $'\nDelivery: q presented\n- unlocked t: ran\n# P\n### R' ] || { echo "a third write differs"; return 1; }
   # a note of the coordinator that starts like a generated one, and a table under a lower heading
-  cp "$T/exp/lg" "$LGL"; printf -- '- ready 1: approved by operator\n### Checks\n| Check | Exit |\n| a | 0 |\n' >>"$LGL"
-  lg && [ "$(tail -n 4 "$LGL")" = $'- ready 1: approved by operator\n### Checks\n| Check | Exit |\n| a | 0 |' ] || { echo "a note or a table was lost: $(cat "$T/log/lg.err")"; return 1; }
+  cp "$T/exp/lg" "$LGL"; printf -- '- ready 1: approved by operator; proceed\n### Checks\n| Check | Exit |\n| a | 0 |\n' >>"$LGL"
+  lg && [ "$(tail -n 4 "$LGL")" = $'- ready 1: approved by operator; proceed\n### Checks\n| Check | Exit |\n| a | 0 |' ] || { echo "a note or a table was lost: $(cat "$T/log/lg.err")"; return 1; }
   printf '# L\n- x\n' >"$LGL"; lg && { printf '# L\n- x\n\n'; cat "$T/exp/lg"; } | diff - "$LGL"
 }
 lg_kept() { cp "$LGL" "$T/lg/before"; lg; [ $? -eq 1 ] && cmp -s "$T/lg/before" "$LGL" && grep -qF "$1" "$T/log/lg.err" || { echo "changed or not named: $(cat "$T/log/lg.err")"; return 1; }; }
@@ -2120,6 +2122,9 @@ LG5() { # work after the ready label reopens the run; a review-exhausted blocker
   lg && grep -qF 'End-to-end 2h18m55s' "$LGL" || { echo "the exhaustion decision did not end the run"; return 1; }
   { lg_full; le 2027-01-01T01:30:00Z pre-merge 1 label-change '"before":["foreman:ready-to-deploy"],"after":["foreman:ready-to-deploy","foreman:risk-low"]'; } >"$LGE"
   rm -f "$LGL"; lg && grep -qF 'End-to-end 1h15m55s' "$LGL" || { echo "a label added after ready moved the end"; return 1; }
+  { lg_full; le 2027-01-01T02:00:00Z fix 1 station-start; le 2027-01-01T02:10:00Z fix 1 station-end '"outcome":"o"'
+    le 2027-01-01T02:11:00Z fix 1 label-change '"before":["foreman:ready-to-deploy"],"after":["foreman:ready-to-deploy","foreman:risk-low"]'; } >"$LGE"
+  rm -f "$LGL"; lg && grep -qF 'End-to-end 2h17m55s' "$LGL" || { echo "a label added to reopened work ended it"; return 1; }
   lg_full | sed 's/PR foreman:ready-to-deploy/foreman:ready-to-deploy-later/' >"$LGE"
   rm -f "$LGL"; lg && grep -qF 'End-to-end 1h16m55s' "$LGL" || { echo "another label ended the run"; return 1; }
   le 2027-01-01T00:00:00Z fix 1 station-start >"$LGE"; rm -f "$LGL"
