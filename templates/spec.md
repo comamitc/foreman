@@ -19,7 +19,7 @@ Optional operator checklist. [triage](../references/triage.md) ("Visit every sta
 
 ## Decisions
 
-Settled product choices and the evidence or user answer supporting each.
+Settled product choices and the evidence, quoted principle, or user answer supporting each.
 Include the integration base when repository conventions require a choice.
 
 ## Vocabulary

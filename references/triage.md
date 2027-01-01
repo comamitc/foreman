@@ -15,24 +15,31 @@
    `CONTEXT.md`. Settle discoverable facts yourself.
 2. Walk a design tree before ready. Each node is one decision. The node records
    the question, the recommended answer, what it blocks, and how it was settled.
-   A pre-written Decisions section is input to the walk. It is not proof the
-   branch was visited.
+   A choice that no user or caller of the product can observe is the plan's,
+   not a node.
    Settle each node in exactly one of three ways: Evidence, Default, or Ask.
-   There is no fourth way.
    Evidence: the answer is observable, and the source is recorded.
-   Default: the choice is reversible, inside the request, and consistent with the
-   repository. Record the recommendation and the rejected alternative. Do not ask
-   the user. Domain documents stay out of triage. "Consistent with the repository"
-   uses the issue body and repository instructions. It does not open a domain
-   document.
-   Ask: the choice changes scope, safety, or an irreversible outcome, and
-   evidence does not settle it.
+   Default: the choice is reversible and inside the request, and a written
+   principle settles it. Record the choice, the rejected alternative, and the
+   principle: one quoted sentence, its file, and why it rejects the alternative.
+   Do not ask the user. Look for the principle first in the repository
+   instructions and in `docs/PRODUCT.md` and `docs/DESIGN.md` of the target
+   repository, as committed on the resolved integration base, then in Foreman's
+   own [delivery defaults](../docs/DESIGN.md) ("## Delivery defaults"). A missing
+   file does not block. A rule of this file that makes a node a Default is its
+   own principle. A principle that both options satisfy settles nothing.
+   Ask: no evidence settles the choice, and it changes scope, safety, or an
+   irreversible outcome, or no principle settles it, or two principles of the
+   target repository disagree.
+   A choice that the issue leaves open and that, for realistic input, changes
+   what a person is charged, paid, or refunded, or what an actor may do, is an
+   Ask even when a principle fits.
    If a visited decision removes or replaces an existing user-visible surface,
    the settlement is Ask in this run even when the issue Decisions section
    states that removal. Evidence and Default are illegal for that node. The
    issue text is not Evidence that the invoker confirmed the deletion in this
    run. The question recommends the issue's answer and names what the removal
-   deletes. This rule does not ask the invoker for every decision.
+   deletes.
    If a visited decision is an authority widening, a change that lets an actor
    move money (charge, pay, refund, pay out, transfer) or perform a write that
    the actor could not perform before, the settlement is Ask in this run even
@@ -201,17 +208,14 @@
 6. Do not invoke the grilling skill, `pipeline grill`, `grill-with-docs`, or any
    host grill command. Do not add a taxonomy module or an envelope.
 
-Ready is illegal while any branch is unvisited. An empty Open questions section
-does not satisfy this. Do not set ready until every branch is visited and every
-asked node is answered. Complete when at least one acceptance criterion is
-independently verifiable. Keep Open questions empty. An empty Open questions
-section is necessary and not sufficient. Set ready only then. Triage does not
-edit repository files.
+Ready is illegal while any branch is unvisited or any asked node is unanswered.
+Complete when at least one acceptance criterion is independently verifiable.
+Keep Open questions empty. An empty Open questions section is necessary and not
+sufficient. Triage does not edit repository files.
 
 A body that already contains Decisions and an empty Open questions section is
-still walked. Reuse is allowed only after the walk matches that body. The match
-is that walk. It is not a byte-for-byte copy. A branch with no settlement is
-asked or defaulted. It is not admitted unchanged.
+still walked, and is reused only when the walk matches it. A branch with no
+settlement is settled by this walk, not admitted unchanged.
 
 Visit every stated outcome as a node and classify it as an acceptance criterion or a post-merge check. A post-merge check is a stated outcome that needs a merge, a deploy, an operator action, or elapsed time to observe; every other stated outcome is an acceptance criterion, verifiable before merge. This classification runs before the repository visit in the next paragraph, which visits only acceptance criteria. Classifying a stated outcome as a post-merge check is an Ask when it narrows what "done" means for the issue, and also an Ask when no acceptance criterion would remain; otherwise it is a Default, and its Decisions entry records the reason. It narrows "done" when the issue states that outcome as its definition of done or as part of it, even when other acceptance criteria remain. A supplementary observation stated alongside the definition of done, and not as part of it, does not narrow it. When no acceptance criterion would remain, the Ask recommends one that the delivery can verify before merge; the recommendation does not answer the node, which stays unanswered until the invoker answers. Post-merge checks go in the admitted spec's `## Post-merge checks` section of [spec](../templates/spec.md), worded as an operator checklist; a spec with no post-merge check omits the section. A post-merge check is never an acceptance criterion and never blocks ready or `foreman:ready-to-deploy`. Foreman runs, waits for, and observes no post-merge check, and a post-merge check that names a merge or deploy does not authorize one; [contract](contract.md) ("Deployment stays forbidden") owns the endpoint.
 

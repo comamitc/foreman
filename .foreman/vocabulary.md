@@ -86,6 +86,8 @@
 
 **Invoker ask**: a triage question. The rule owner is `references/triage.md`. Rejected: a second copy of that rule.
 
+**Delivery default**: a numbered entry, D1 and up, that triage may quote to settle a question when the target repository's own text does not. The owner of the entries is `docs/DESIGN.md` ("## Delivery defaults"); `references/triage.md` ("Default: the choice is reversible") owns their use. Rejected: an unwritten "consistent with the repository" judgment.
+
 **Auto-triage**: the opt-in triage policy, `triage.auto_accept_recommended`. The rule owner is `references/triage.md` ("Auto-triage:"). Rejected: a keyword matcher or script logic in `scripts/launch.sh`.
 
 **Pause category**: one entry of `triage.pause_categories`. The rule owner is `references/contract.md` ("`triage.pause_categories` is a list"); `references/triage.md` ("Auto-triage:") owns what a matching question does. Rejected: an environment or invocation list; a file list merged with the default list, which cannot remove a category.
