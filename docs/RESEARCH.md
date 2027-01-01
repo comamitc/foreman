@@ -4,11 +4,13 @@ This page says how a new idea or request for Foreman gets checked: first against
 
 ## Take the cheapest step that settles it
 
+Product direction, money, permissions, removing something users see, and irreversible choices go to the maintainer. A test can inform that question but never settles it. For anything else:
+
 1. **Quote a principle.** If one principle rejects every option but one, the question is settled. Quote it in the issue or pull request.
 2. **Look at what already happened.** Past deliveries, reviews and event logs often hold the answer. Read a sample by hand; counts alone mislead.
 3. **Run a small probe.** When the answer is a fact, such as what a tool prints or whether a check fails on a planted defect, run it once.
 4. **Compare two versions.** When the question is whether a change to the rules makes deliveries better, run both versions on the same benchmark cases.
-5. **Ask the maintainer.** Product direction, money, permissions, removing something users see, and irreversible choices are never settled by a test. A test can inform the question.
+5. **Ask the maintainer** when none of these settles it.
 
 A change that only deletes a repeated sentence needs step 1. A change that removes a safety step needs step 4.
 
@@ -32,7 +34,7 @@ Report the number of runs, the spread, what was not measured, and every result t
 
 **Idea.** Plan review takes time, and code review follows it anyway. We expected small fixes to go faster without it and lose nothing.
 
-**Setup, 2027-01-01.** Version A was Foreman at `7e86223`. Version B was the same commit without plan review and the planning correction after it. Six small Python fixes, three runs each on both versions: 36 deliveries. In five cases plan review had found a real problem before. The sixth was the control.
+**Setup, 2027-01-01.** Version A was Foreman at `7e86223`. Version B was the same commit without plan review and the planning correction after it, on an unpublished branch at `5fdb4d5`. The maintainer keeps the locked rule, its checksums and the raw runs; they are not in this repository. Six small Python fixes, three runs each on both versions: 36 deliveries. In five cases plan review had found a real problem before. The sixth was the control.
 
 **Rule, locked first.** Keep plan review if any one of these is true:
 
@@ -51,7 +53,7 @@ Report the number of runs, the spread, what was not measured, and every result t
 | Fix rounds after code review | 2 | 6 |
 | Hardest edge checks passed | 3 of 12 | 6 of 12 |
 
-Conditions 1 and 4 were true, so plan review stays. **The expectation was wrong.** Removing the step saved 1.8%, because the work moved to code review and its fix rounds.
+Conditions 1 and 4 were true, so plan review stays. **The expectation was wrong.** Removing the step saved 1.8%. B also needed three times as many fix rounds, which suggests the work moved to code review instead of going away.
 
 **What reading the runs added.**
 

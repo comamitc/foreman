@@ -1,6 +1,6 @@
 # Foreman design principles
 
-This page holds two numbered lists. The principles are for changing Foreman itself: they are contributor context, add no procedure, and each owner they cite stays the source of truth for its rule. The delivery defaults are read by triage in every delivery, and this page owns them. Cite an entry by its number and quote it.
+This page holds two numbered lists. The principles are for changing Foreman itself: they are contributor context, add no procedure, and each owner they cite stays the source of truth for its rule. The delivery defaults are for triage in every delivery, and this page owns them. Cite an entry by its number and quote it.
 
 ## Shape of the product
 
@@ -40,11 +40,11 @@ A repaired blocker needs a closure proof: red at the reviewed head, green at the
 
 ## Delivery defaults
 
-Triage settles a question with one of these when the target repository's own instructions and docs do not. [references/triage.md](../references/triage.md) ("Default: the choice is reversible") owns when a default may settle a question and which questions always go to a person. What the issue says wins over every default.
+[references/triage.md](../references/triage.md) ("Default: the choice is reversible") owns when one of these may settle a question. They say how to carry out a request, never what the product should do.
 
 ### D1. Cover realistic inputs
 
-Cover every input that real use can produce, including empty, zero, negative, repeated, late and malformed ones. Do not ask about or block on a value that cannot physically occur, such as a clock reading of 2^100 seconds. An input that a stranger can send is realistic, however odd.
+Cover every input that real use can produce, including empty, zero, negative, repeated, late and malformed ones. Do not ask about or block on a value that cannot physically occur, such as a clock reading of 2^100 seconds. Such a value may be handled or refused, whichever is simpler. An input that a stranger can send is realistic, however odd.
 
 ### D2. Change only what the issue asks
 
@@ -52,7 +52,7 @@ Behavior the issue does not mention stays as it is. A nearby defect is reported,
 
 ### D3. Follow the neighbors
 
-When the repository already handles the same kind of case one way, such as an error type, a boundary or a name, do it that way.
+When the repository already handles the same kind of case one way, such as an error type, a boundary or a name, do it that way. This does not carry a policy over to a new kind of user or data.
 
 ### D4. Add nothing new without need
 
@@ -60,8 +60,8 @@ Prefer what the repository already has over a new dependency, setting, endpoint 
 
 ### D5. Fail visibly
 
-When input cannot be handled correctly, return the repository's usual error. Do not guess a value or drop data silently.
+When input cannot be handled correctly, return the repository's usual error. Do not guess a value or drop data silently. Whether to keep the good part of a partly bad input is a product question, unless the repository already answers it.
 
 ## Changing behavior
 
-Change behavior in the owner file and, where the behavior is configurable, in `.foreman.json` defaults or fields. Do not rely on an outside assistant to paper over a Foreman default. When owner text quoted by a procedure trace changes, update the trace in the same diff, per [CONTRIBUTING.md](../CONTRIBUTING.md) ("### Procedure trace refresh"). When no principle settles whether a change is worth making, [RESEARCH.md](RESEARCH.md) says how to test it.
+Change behavior in the owner file and, where the behavior is configurable, in `.foreman.json` defaults or fields. Do not rely on an outside assistant to paper over a Foreman default. When owner text quoted by a procedure trace changes, update the trace in the same diff, per [CONTRIBUTING.md](../CONTRIBUTING.md) ("### Procedure trace refresh"). When no principle settles whether a change is worth making, [RESEARCH.md](RESEARCH.md) ("## Take the cheapest step that settles it") says how to test it.

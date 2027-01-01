@@ -18,22 +18,24 @@
    A choice that no user or caller of the product can observe is the plan's,
    not a node.
    Settle each node in exactly one of three ways: Evidence, Default, or Ask.
+   The three kinds of choice below that are always an Ask come first. For any
+   other node, take the first way that fits.
    Evidence: the answer is observable, and the source is recorded.
-   Default: the choice is reversible and inside the request, and a written
-   principle settles it. Record the choice, the rejected alternative, and the
-   principle: one quoted sentence, its file, and why it rejects the alternative.
-   Do not ask the user. Look for the principle first in the repository
-   instructions and in `docs/PRODUCT.md` and `docs/DESIGN.md` of the target
-   repository, as committed on the resolved integration base, then in Foreman's
-   own [delivery defaults](../docs/DESIGN.md) ("## Delivery defaults"). A missing
+   Default: the choice is reversible, inside the request, and does not affect
+   safety, and a written principle leaves only one option. Record the choice, the
+   rejected alternative, and the principle: one quoted sentence, its file, and
+   why it rejects the alternative. Do not ask the user. The principle comes from
+   the repository instructions, or `docs/PRODUCT.md` or `docs/DESIGN.md`, of the
+   target repository as committed on the resolved integration base. When none of
+   them covers the choice, it comes from Foreman's own
+   [delivery defaults](../docs/DESIGN.md) ("## Delivery defaults"). A missing
    file does not block. A rule of this file that makes a node a Default is its
-   own principle. A principle that both options satisfy settles nothing.
-   Ask: no evidence settles the choice, and it changes scope, safety, or an
-   irreversible outcome, or no principle settles it, or two principles of the
-   target repository disagree.
-   A choice that the issue leaves open and that, for realistic input, changes
-   what a person is charged, paid, or refunded, or what an actor may do, is an
-   Ask even when a principle fits.
+   own principle.
+   Ask: every other choice, including one that no principle covers and one on
+   which two principles from the same source disagree.
+   If a choice changes, for realistic input, what a person is charged, paid, or
+   refunded, and neither the issue nor existing behavior that stays as it is
+   answers it, the settlement is Ask. Default is illegal for that node.
    If a visited decision removes or replaces an existing user-visible surface,
    the settlement is Ask in this run even when the issue Decisions section
    states that removal. Evidence and Default are illegal for that node. The
@@ -153,7 +155,7 @@
    recommended answer, when the recommendation does not answer the node,
    when it is the Ask for a `Depends on` entry that does not resolve
    ([contract](contract.md) ("An M that resolves to neither is an Ask")),
-   or when it is the authority-widening Ask of step 2. Every
+   or when it is the charge or authority-widening Ask of step 2. Every
    other question in the round is auto-accepted. Next, publish one marked
    `auto-answer` issue comment for the round under [contract](contract.md)
    ("## Marked Markdown artifacts"), and read it back. The comment names the
@@ -214,8 +216,8 @@ Keep Open questions empty. An empty Open questions section is necessary and not
 sufficient. Triage does not edit repository files.
 
 A body that already contains Decisions and an empty Open questions section is
-still walked, and is reused only when the walk matches it. A branch with no
-settlement is settled by this walk, not admitted unchanged.
+still walked. It is reused only when the walk reaches the same decisions. A
+branch with no settlement is settled by this walk, not admitted unchanged.
 
 Visit every stated outcome as a node and classify it as an acceptance criterion or a post-merge check. A post-merge check is a stated outcome that needs a merge, a deploy, an operator action, or elapsed time to observe; every other stated outcome is an acceptance criterion, verifiable before merge. This classification runs before the repository visit in the next paragraph, which visits only acceptance criteria. Classifying a stated outcome as a post-merge check is an Ask when it narrows what "done" means for the issue, and also an Ask when no acceptance criterion would remain; otherwise it is a Default, and its Decisions entry records the reason. It narrows "done" when the issue states that outcome as its definition of done or as part of it, even when other acceptance criteria remain. A supplementary observation stated alongside the definition of done, and not as part of it, does not narrow it. When no acceptance criterion would remain, the Ask recommends one that the delivery can verify before merge; the recommendation does not answer the node, which stays unanswered until the invoker answers. Post-merge checks go in the admitted spec's `## Post-merge checks` section of [spec](../templates/spec.md), worded as an operator checklist; a spec with no post-merge check omits the section. A post-merge check is never an acceptance criterion and never blocks ready or `foreman:ready-to-deploy`. Foreman runs, waits for, and observes no post-merge check, and a post-merge check that names a merge or deploy does not authorize one; [contract](contract.md) ("Deployment stays forbidden") owns the endpoint.
 
