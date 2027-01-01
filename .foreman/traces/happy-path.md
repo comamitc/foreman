@@ -169,7 +169,7 @@ Owner: [references/telemetry.md](../../references/telemetry.md) ("Use these even
 Owner: [references/telemetry.md](../../references/telemetry.md) ("Use these event kinds when their trigger occurs")
 
 ```text
-| worker-end | that worker's process exits | `harness`, `model`, `process_start`, `process_exit`, `exit`, `result`, (`effort`, `capture`, `tokens`, `usage`) |
+| worker-end | that worker's process exits | `harness`, `model`, `process_start`, `process_exit`, `exit`, `result`, (`effort`, `capture`, `tokens`, `usage`, `reported_model`) |
 ```
 
 ### Stage-label move

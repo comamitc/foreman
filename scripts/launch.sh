@@ -606,6 +606,11 @@ capture_block() {
   cat <<'EOF'
 umask 077
 set +e
+fw_q() { local v=${1//\\/\\\\}; v=${v//[[:cntrl:]]/ }; printf '"%s"' "${v//\"/\\\"}"; }
+if grep -qF -- "\"kind\":\"worker-start\",\"delivery\":$(fw_q "$delivery"),\"station\":$(fw_q "$station"),\"attempt\":$(fw_q "$attempt")," "$events" 2>/dev/null; then
+  printf 'this run script already started %s %s: write a new one with the next attempt number\n' "$station" "$attempt" >&2
+  exit 70
+fi
 rm -f -- "$cap/stdout" "$cap/stderr" "$cap/exit" "$cap/capture-error" || exit 70
 rm -f -- "$cap/stream" "$cap/telemetry-error" 2>/dev/null
 EOF
@@ -617,7 +622,6 @@ fw_now() {
   fw_c=$e
   if [ -n "$e" ]; then TZ=UTC0 printf -v fw_t '%(%Y-%m-%dT%H:%M:%S)T' "${e%[.,]*}"; fw_t=$fw_t.${e#*[.,]}Z; else fw_t=$(date -u +%Y-%m-%dT%H:%M:%SZ); fi
 }
-fw_q() { local v=${1//\\/\\\\}; v=${v//[[:cntrl:]]/ }; printf '"%s"' "${v//\"/\\\"}"; }
 fw_line() {
   local n=
   [ -z "$(tail -c 1 -- "$events" 2>/dev/null)" ] || n=$'\n'
@@ -1432,7 +1436,7 @@ ev_spec() {
     station-start) EV_REQ= ;;
     station-end | run-end) EV_REQ=outcome ;;
     worker-start) EV_REQ='harness model process_start brief' EV_OPT='effort capture' ;;
-    worker-end) EV_REQ='harness model process_start process_exit exit result' EV_OPT='effort capture tokens usage' ;;
+    worker-end) EV_REQ='harness model process_start process_exit exit result' EV_OPT='effort capture tokens usage reported_model' ;;
     check) EV_REQ='command head start end exit source' ;;
     finding-census) EV_REQ='verdict round blocking advisory head' ;;
     recovery) EV_REQ='failure hypothesis next' ;;
@@ -1527,7 +1531,10 @@ function hit(s,   r) {
 function bare(s) {
   if (!match(s, /^\/[^ ]*sh -l?c /)) return s
   s = substr(s, RLENGTH + 1)
-  if (s ~ /^\047[^\047]*\047$/ || (s ~ /^"[^"]*"$/ && s !~ /[\\$`]/)) return substr(s, 2, length(s) - 2)
+  if (s ~ /^\047[^\047]*\047$/) return substr(s, 2, length(s) - 2)
+  if (s !~ /^"([^"\\$`]|\\["\\$`])*"$/) return s
+  s = substr(s, 2, length(s) - 2)
+  gsub(/\\\\/, "\001", s); gsub(/\\/, "", s); gsub(/\001/, "\\", s)
   return s
 }
 function begin(id, cmd) { if (cmd != "" && !(id in S) && hit(bare(dec(cmd)))) { S[id] = ISO; hits++ } }
@@ -1704,6 +1711,7 @@ LG_AWK=$EV_FUNCS'BEGIN {
   for (i = 1; i <= n; i++) { j = index(a[i], "="); VER[substr(a[i], 1, j - 1)] = substr(a[i], j + 1) }
   adm = "unknown"; TEND = "unknown"; STG = "^- (triage|ready|planning|plan-review|implementing|review|fix|pre-merge|ready-to-deploy) "
 }
+function given(v) { return v != "" && v != "unknown" }
 function known(t) { return t ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]([.][0-9]+)?Z$/ }
 function sec(t,   y, m, d) {
   y = substr(t, 1, 4) + 0; m = substr(t, 6, 2) + 0; d = substr(t, 9, 2) + 0
@@ -1771,14 +1779,14 @@ index($0, "\"source\":\"worker\"") && index($0, "\"kind\":\"tool-call\"") { next
   if (!parse($0) || g("kind") == "") { print "launch.sh: ledger: malformed event line " FNR " is not in the ledger" >"/dev/stderr"; next }
   K = g("kind"); T = g("time"); AT = g("attempt")
   if (AT == "") AT = "—"
-  if (K == "label-change" && after_ready()) TEND = T
+  if (K == "label-change" && ready_in("after") && (!ready_in("before") || TEND == "unknown")) TEND = T
   if (K == "blocker" && index(g("reason"), "review-exhausted") == 1) TEND = T
   if (K == "station-start") TEND = "unknown"
   if (AT == "—") next
   if (K == "station-start") { r = row(); if (!(r in SS)) SS[r] = T }
   else if (K == "station-end") { r = row(); SE[r] = T }
   else if (K == "worker-start") { r = row(); PS[r] = g("process_start"); PE[r] = "unknown"; HA[r] = g("harness"); MO[r] = g("model"); EF[r] = g("effort"); CA[r] = g("capture"); EX[r] = "unknown"; ETOK[r] = EUSE[r] = "" }
-  else if (K == "worker-end") { r = row(); PS[r] = g("process_start"); PE[r] = g("process_exit"); HA[r] = g("harness"); MO[r] = g("model"); if (g("effort") != "") EF[r] = g("effort"); CA[r] = g("capture") == "" ? CA[r] : g("capture"); EX[r] = g("exit"); ETOK[r] = g("tokens"); EUSE[r] = g("usage") }
+  else if (K == "worker-end") { r = row(); PS[r] = g("process_start"); PE[r] = g("process_exit"); HA[r] = g("harness"); MO[r] = g("model"); if (g("effort") != "") EF[r] = g("effort"); CA[r] = g("capture") == "" ? CA[r] : g("capture"); EX[r] = g("exit"); ETOK[r] = g("tokens"); EUSE[r] = g("usage"); if (given(g("reported_model"))) { MO[r] = g("reported_model"); REP[r] = 1 } }
   else if (K == "tool-call" && g("tool") == "wait" && AT ~ /^CI wait /) { r = row(); if (!(r in SS)) SS[r] = g("start"); SE[r] = g("end") }
   else if (K == "recovery" && AT ~ /^probe /) { r = row(); BAD[r] = 1 }
   if (K == "recovery") ERR[g("station") SUBSEP AT] = g("failure")
@@ -1791,11 +1799,11 @@ function err(r,   k, o) {
   gsub(/[\001-\037]/, " ", o); gsub(/;/, ",", o)
   return "exit=" EX[r] " error=" o "; "
 }
-# after_ready(): the after list of the current label-change event holds the ready label.
-function after_ready(   o, i) {
-  if (!((1, "after") in MEM)) return 0
-  o = MEM[1, "after"]
-  for (i = o; i <= VEND[o]; i++) if (TK[i] == "s" && index(TT[i], "foreman:ready-to-deploy")) return 1
+# ready_in(k): the list k, before or after, of the current label-change event holds the ready label.
+function ready_in(k,   o, i) {
+  if (!((1, k) in MEM)) return 0
+  o = MEM[1, k]
+  for (i = o; i <= VEND[o]; i++) if (TK[i] == "s" && TT[i] ~ /(^|[^a-z0-9:-])foreman:ready-to-deploy($|[^a-z0-9-])/) return 1
   return 0
 }
 END {
@@ -1828,7 +1836,7 @@ END {
       split(ON[k], a, " ")
       OV[i] = a[1] == HA[i] && a[2] != "" ? a[2] : "unknown"
       if (!(i in REP) && a[1] == HA[i] && a[3] != "" && a[3] != "unknown") MO[i] = a[3]
-      if (EF[i] == "" && a[1] == HA[i] && a[4] != "") { EF[i] = a[4]; sub(/;$/, "", EF[i]) }
+      if (!given(EF[i]) && a[1] == HA[i] && a[4] != "") { EF[i] = a[4]; sub(/;$/, "", EF[i]) }
     } else TOK[i] = "—"
   }
   # A stable insertion sort by start, else end: a row with neither stays after the row recorded before it.
@@ -1891,7 +1899,7 @@ cmd_ledger() {
   if [ -e "$ledger" ]; then
     # An attempt that the ledger has and the event log lost is never dropped.
     while IFS= read -r l; do
-      case $l in '## Attempts') in=1; continue ;; '## '*) in= ;; esac
+      case $l in '## Attempts') in=1; continue ;; '#'*) in= ;; esac
       case $l in
         '| Stage | Attempt |'*) [ -n "$in" ] || lost="$lost"$'\n'"a table that is not under a ## Attempts heading" ;;
         '| --- |'* | '| **Total** |'*) ;;
@@ -1910,7 +1918,7 @@ cmd_ledger() {
   fi
   if { if [ -e "$ledger" ]; then
       BODY=$body LC_ALL=C awk '
-        BEGIN { note = "^- (triage|ready|planning|plan-review|implementing|review|fix|pre-merge|ready-to-deploy) ([1-9]|r[1-9]|probe |correction|CI wait |repair )[^:]*: " }
+        BEGIN { note = "^- (triage|ready|planning|plan-review|implementing|review|fix|pre-merge|ready-to-deploy) ([1-9]|r[1-9]|probe |correction|CI wait |repair )[^:]*: (coordinator$|.*; )" }
         function put() { print "## Attempts\n\n" ENVIRON["BODY"]; done = 1 }
         $0 == "## Attempts" && !done { put(); skip = 1; next }
         # The section is only what this script writes; the first other line ends it and stays.
