@@ -17,7 +17,6 @@ This file owns batch invocation order.
    - The answer is recorded as a Decision in the affected spec and republished under triage step 5.
 3. **Triage first.** Every issue is walked before any issue enters unattended delivery.
    - Walk each issue in list order under [triage](../triage.md) ("A body that already contains Decisions and an empty Open questions section is still walked"), with all Ask rounds, cycle rounds included.
-   - An issue whose body already has Decisions and empty Open questions is walked too.
    - Record each issue's walk in that issue's own ledger.
    - No issue enters unattended delivery until every issue's walk is recorded and every issue is ready or stopped at a question blocker ([triage](../triage.md) ("publish each round as a question blocker")). A walk that stops at a question blocker ends there, its issue has that stop under rule 10, and the next walk follows.
 4. **Per-issue identity.** Each issue keeps its own identity, branch `foreman/N` (`capstan/N` under [contract](../contract.md) ("## Compat read path")), worktree, labels, ledger, spec, PR and ready gate. Its PR targets the resolved integration branch.

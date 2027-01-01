@@ -18,8 +18,8 @@
    A choice that no user or caller of the product can observe is the plan's,
    not a node.
    Settle each node in exactly one of three ways: Evidence, Default, or Ask.
-   The three kinds of choice below that are always an Ask come first. For any
-   other node, take the first way that fits.
+   Where this file says how a kind of node settles, that holds. For any other
+   node, take the first way that fits.
    Evidence: the answer is observable, and the source is recorded.
    Default: the choice is reversible, inside the request, and does not affect
    safety, and a written principle leaves only one option. Record the choice, the
@@ -29,13 +29,14 @@
    target repository as committed on the resolved integration base. When none of
    them covers the choice, it comes from Foreman's own
    [delivery defaults](../docs/DESIGN.md) ("## Delivery defaults"). A missing
-   file does not block. A rule of this file that makes a node a Default is its
-   own principle.
+   file does not block. A Default that this file itself names needs no quote.
    Ask: every other choice, including one that no principle covers and one on
-   which two principles from the same source disagree.
+   which two of the target repository's principles, or two delivery defaults,
+   disagree.
    If a choice changes, for realistic input, what a person is charged, paid, or
-   refunded, and neither the issue nor existing behavior that stays as it is
-   answers it, the settlement is Ask. Default is illegal for that node.
+   refunded, or who may read another person's data, and neither the issue nor
+   existing behavior that stays as it is answers it, the settlement is Ask.
+   Default is illegal for that node.
    If a visited decision removes or replaces an existing user-visible surface,
    the settlement is Ask in this run even when the issue Decisions section
    states that removal. Evidence and Default are illegal for that node. The
@@ -155,7 +156,9 @@
    recommended answer, when the recommendation does not answer the node,
    when it is the Ask for a `Depends on` entry that does not resolve
    ([contract](contract.md) ("An M that resolves to neither is an Ask")),
-   or when it is the charge or authority-widening Ask of step 2. Every
+   when it decides a charge, a payment, a refund, who may read another person's
+   data, or an irreversible outcome,
+   or when it is the authority-widening Ask of step 2. Every
    other question in the round is auto-accepted. Next, publish one marked
    `auto-answer` issue comment for the round under [contract](contract.md)
    ("## Marked Markdown artifacts"), and read it back. The comment names the
