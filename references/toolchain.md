@@ -30,9 +30,6 @@ For a heavy check, preflight proof is that smallest probe, not the full suite, s
 `flock` waits with no timeout of its own; `worker_timeout_min` and the run wall budget bound the wait.
 The preparation probe does not wait.
 With no `flock` on `PATH`, the brief carries the declared invocation, the check runs unlocked, and the run does not stop; [references/telemetry.md](telemetry.md) ("write one line for each heavy check that ran unlocked") owns the notes line.
-The lock is shared by every session that resolves the same state root.
-Sessions that resolve the same state root and different values of N share the slots they have in common, so the bound among them is the largest N.
-A session with its own `FOREMAN_STATE`, or its own `CAPSTAN_STATE` with no `FOREMAN_STATE`, gets its own lock and can overlap with others.
 
 The three-step precedence is this order.
 First, use the recorded toolchain when the identity matches.

@@ -5,8 +5,6 @@ operations: cross-check telemetry. One completed item is one shell command that
 reached the item log.
 Counter-gap example: `references/harnesses/codex.md` at `cd38fa1`.
 
-`references/harnesses/shared.md` owns the silent-check rule. This command-log fact is not that rule.
-
 `item.started` duplicates a start. `agent_message` items
 are not operations.
 
@@ -56,5 +54,3 @@ A bwrap loopback or uid-map error with no `command_execution` item is a host-san
 `turn.completed.usage` reports token fields such as `input_tokens`, `cached_input_tokens`, and `output_tokens`. [references/telemetry.md](../telemetry.md) owns usage reporting.
 Do not pass `--output-schema`; worker results
 are Markdown. A provider JSON change does not invalidate valid work.
-
-[codex-nested-host.md](codex-nested-host.md) ("## Nested host") owns the nested-host launch.

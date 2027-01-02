@@ -2,8 +2,6 @@
 
 Read the touched flow before you climb. Stop at the first rung that holds. If two rungs work, take the higher one. Do not write the lower one and justify it.
 
-A higher rung is the earlier stop. Existing code is higher than a new helper. A native feature is higher than a new dependency. A new file is not higher than existing code.
-
 Rungs, highest first:
 
 1. need
@@ -41,7 +39,7 @@ Red flags:
 
 ## Check
 
-Non-trivial logic leaves one runnable check that fails if the logic breaks. A one-liner does not grow a framework, a fixture, or a per-function suite. An existing repository test convention still applies when that repository already has one. Do not invent a second test stack. Foreman has no test runner. Do not add one.
+Non-trivial logic leaves one runnable check that fails if the logic breaks. A one-liner does not grow a framework, a fixture, or a per-function suite. An existing repository test convention still applies when that repository already has one. Do not invent a second test stack.
 
 Test tiers, highest first:
 
@@ -74,7 +72,7 @@ Levels, highest first:
 
 The property-based or model-checked level applies when the mistake class concerns an invariant over many states or sequences, and the target repository already has a property-testing or model-checking tool, or can add one with one dev dependency that runs under its existing test runner or declared check. Hypothesis, fast-check, proptest, and TLA+ are examples, not a closed list; a model checker such as TLA+ qualifies only when the repository already has and runs it. The plan names the invariant in one sentence and the generator or model bound. Its check meets the fail-on-occurrence, pass-on-fix, and registration rule in [correction](modes/correction.md) ("Every new check fails on a real past occurrence") and ("Every new or repaired check is registered"). The rungs above ("already-installed dependency") pick its tool.
 
-These levels are not the rungs above. When [improvement](modes/improvement.md) also loads in a correction run, this order governs every correction class; improvement's routing ("Route each verified correction to the first artifact that holds") stays with the review corrections an explicit improvement invocation names, and its replay rules are unchanged.
+These levels are not the rungs above.
 
 ## Coordinator evidence
 

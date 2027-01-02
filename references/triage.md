@@ -10,9 +10,7 @@
    unmerged vocabulary edit is not evidence for a different issue.
    Repository-scoped terms name a standing behavior, role, or artifact that
    later deliveries need. Delivery-scoped decisions bind only this issue, this
-   pull request, or this change. Triage does not create a vocabulary file
-   and does not write it. Do not open a docs pull request. Do not edit
-   `CONTEXT.md`. Settle discoverable facts yourself.
+   pull request, or this change. Settle discoverable facts yourself.
 2. Walk a design tree before ready. Each node is one decision. The node records
    the question, the recommended answer, what it blocks, and how it was settled.
    A choice that no user or caller of the product can observe is the plan's,
@@ -105,10 +103,6 @@
    the comment and the labels back. Write the `ledger.md` row with the blocker URL
    and the `blocker` and `question` events, then deliver the round as "Question delivery:"
    below states; nothing waits in the host session before that read-back.
-   [telemetry](telemetry.md) ("Every Ask round a delivery run asks")
-   owns the `question` and `answer` events.
-   [recovery](recovery.md) ("A question blocker's resume condition")
-   owns its resume.
 
    Question ID: `owner/repo#N:rR:qK` is a question's stable identifier, from its delivery, its round number R, and its question number K. A retry or a resume keeps them, and reads each question, its context, and its options from the blocker comment.
 
@@ -229,13 +223,4 @@ Visit every stated outcome as a node and classify it as an acceptance criterion 
 Visit every acceptance criterion as a node and ask whether it is verifiable in this repository. A criterion is verifiable in this repository when its pass or fail can be observed by changing and running only this repository. A criterion that needs a change or a run in another repository is not; a criterion that only mentions another repository can still be. A criterion that is not verifiable in this repository is an Ask. Evidence and Default are illegal for that criterion. The Ask recommends narrowing the spec to this repository's half and names the other half as a companion issue: its repository `owner/repo`, a one-line outcome, and the dependency direction, meaning which delivery must land first. When the invoker accepts, the admitted spec keeps only the narrowed criteria and adds the Decisions entry `Companion: owner/repo#M`, or `Companion: owner/repo (to be filed)` when the invoker will file it later; the entry carries the one-line outcome and the dependency direction. Foreman files, comments, labels, and writes nothing in the companion's repository; the invoker files the companion issue. Cross-repository scope never becomes an acceptance criterion of this delivery.
 A companion Ask settled `Ask, auto-accepted` as this file states ("settle each auto-accepted question as Ask") is that acceptance.
 
-A Decisions entry `Depends on #M` or `Depends on owner/repo#M` is walked like any other node. [contract](contract.md) ("## Start condition") owns resolving M and the Ask for an M that does not resolve.
 A body that [decomposition](modes/decomposition.md) ("**Child body.**") filed keeps in the admitted spec its `Depends on #M` entries, its `Closes parent: #P` entry, and its `Child:`, `Plan:`, and `Parent:` lines. The walk visits a `Closes parent: #P` entry like a `Depends on #M` entry and settles it by Evidence: the parent's plan comment that the `Plan:` line names.
-
-Trusted comments posted after the admitted spec: [pre-merge](pre-merge.md) ("Newer trusted comments") owns their check.
-
-With two or more issues,
-[batch invocation](modes/batch-invocation.md) ("Every issue is walked before any issue enters unattended delivery")
-sets triage order and the cycle Ask; each walk is this file's walk.
-
-A correction outcome adds its class Ask round, issue filing, and filing-only end to this walk; [correction](modes/correction.md) ("This file owns correction") owns all three.

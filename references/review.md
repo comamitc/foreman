@@ -5,22 +5,7 @@ prior-finding closure, then [code-review convergence](review-convergence.md) for
 policy, partitioning, ratchet, and round ceilings. It extracts the row format and
 applicable policy into the pack; the worker's task reading is the brief and the pack; [references/harnesses/shared.md](harnesses/shared.md) ("A worker inherits its host's instructions") owns host instructions.
 
-[references/contract.md](contract.md) owns feature-map resolution and heading shape.
-
-[references/implementing.md](implementing.md) owns the feature-map write.
-
-[modes/feature-map-adoption.md](modes/feature-map-adoption.md) ("This file owns feature-map adoption") owns feature-map adoption.
-[modes/documentation-backfill.md](modes/documentation-backfill.md) ("This file owns documentation backfill") owns documentation backfill.
-
-[modes/feature-map-audit.md](modes/feature-map-audit.md) ("This file owns the feature-map audit") owns the feature-map audit.
-
 Block a second map. Block an internal-only feature file. Block an unverifiable claim.
-
-[modes/adr.md](modes/adr.md) ("This file owns the ADR rule") owns the ADR rule.
-
-[modes/lessons.md](modes/lessons.md) ("This file owns the lesson rule") owns the lesson rule and lesson maintenance.
-
-[modes/correction.md](modes/correction.md) ("This file owns correction") owns correction.
 
 Review treats the map as a claim. The diff and the live command remain the
 proof. Removing a proof to pass blocks. Omitting a required map update blocks.
@@ -31,9 +16,7 @@ a new user-facing behavior is added to a present map.
 [references/implementing.md](implementing.md) owns documentation completeness.
 Omitting required canonical coverage blocks. An unsupported behavior claim
 blocks. Rewriting a valid documented invariant to fit a regression blocks.
-Deleting a still-true statement to avoid the update blocks. Changed-head
-invalidation follows `references/telemetry.md`
-("A changed spec or a changed head invalidates the affected claims").
+Deleting a still-true statement to avoid the update blocks.
 
 Invented historical architectural rationale blocks. A claim of an exhaustive
 audit outside the admitted scope blocks. A manufactured diff, duplicate page,
@@ -55,7 +38,6 @@ every verification into Checks. Unknown paths stay `discovery gap:`.
    SHAs, the base SHA, the initial status, and the spec revision. Apply the effective policy and review ratchet extracted
    into the pack: round 1 covers the cumulative diff; later rounds verify prior
    effective blockers and the repair delta, with the policy's stated exceptions.
-   [references/pack.md](pack.md) owns the finding rows the pack carries ("open prior code-review finding") and the carried evidence under Checks ("each applicable red or fault-injection").
    Confirm each citation's anchor under [references/pack.md](pack.md) ("Citation rule") and each row's
    original scenario against the saved diff or, in a later round, the row's ranges under `## Named files`; a citation that does not meet that rule is a
    finding. Run only the named checks, the declared ones under [references/planning.md](planning.md) ("Mark each declared check heavy or not heavy"), and record the observed exit at HEAD. Callers
@@ -63,10 +45,6 @@ every verification into Checks. Unknown paths stay `discovery gap:`.
    The reviewer reads each caller the pack names for a contract surface ([references/pack.md](pack.md) ("found by the same search at the HEAD SHA")) and reports a caller whose use no longer matches the changed surface as a Correctness finding; a named caller the reviewer did not read is a gap under Risks and unresolved items.
    A path the pack does not
    name is a gap under Risks and unresolved items, not a search.
-   Count each tool call, one read call or one shell command, however many files it names, as a numbered line under `## Checks`, except a host-instruction read ([references/harnesses/shared.md](harnesses/shared.md) "A host-instruction read is not an operation");
-   stop when the pack has been checked or at the ceiling in the brief header,
-   listing unchecked rows as gaps. A compact pack's single named file and check
-   are the whole read allowance.
 2. State a risk assessment. Allocate depth to actual uncertainty and impact.
    For high-risk changes, inspect every applicable failure surface; for low-risk
    changes, cover all applicable axes without inventing hypothetical problems.
@@ -174,7 +152,4 @@ routes them by the review row of [references/contract.md](contract.md) ("## Stag
 [references/publication.md](publication.md)
 owns census placement. Each route is subject to
 [references/review-convergence.md](review-convergence.md) ("## Coordinator-evidence findings")
-for a coordinator-evidence finding. Any later head change requires the confirmation behavior in code-review
-convergence before readiness.
-
-[references/publication.md](publication.md) owns publication.
+for a coordinator-evidence finding.

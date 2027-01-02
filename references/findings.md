@@ -22,11 +22,6 @@ with the source; silently weakening the condition is not resolution.
 
 ## Propose, then independently verify
 
-Planning uses [one pass](plan-convergence.md). The correction records proposed
-treatments for the entire review census; it does not close findings. Carry every finding, including proposed refutations and
-unfinished items, into implementing and code review with its original acceptance
-condition and required evidence.
-
 1. The primary maps every prior actionable finding to a proposed fix, proposed
    refutation, or unresolved disposition. Explain how the change meets the
    acceptance condition. A response table, renamed section, or “addressed” claim
@@ -99,6 +94,4 @@ A worker's check record, including a same-head check record that [references/har
 A later review finding is `new` only when its reachable failure scenario and
 violated acceptance condition are distinct. A renamed, split, deeper instance, or
 weaker attempted fix of the same obligation is recurrent/reopened and retains its
-origin lineage. Recurrence after a passed closure gate is a gate failure: record
-which proof was insufficient, trigger independent diagnosis under recovery, and
-require a materially different repair hypothesis before another candidate advances.
+origin lineage.

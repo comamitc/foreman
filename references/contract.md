@@ -68,8 +68,6 @@ Inspect and resolve the base first. Before creating `foreman/N`, run `git fetch 
 - Matching `foreman/N` branch exists with no worktree attached: attach that branch without `-b`. Do not run `git worktree add -b` again. A matching delivery under its old form follows [Compat read path](#compat-read-path).
 - Neither exists: from the repository root, run `git worktree add -b foreman/N ./.worktrees/foreman+N <recorded-sha>`. Its parent is the recorded SHA, not the ref name.
 
-[telemetry](telemetry.md) ("The coordinator writes one `artifact` event") owns the events for a created branch and worktree.
-
 Preserve dirty work and human commits. An unrelated branch, worktree, or PR occupying the identity is a
 collision, not permission to overwrite it. Observe ancestry, marked comments,
 and ownership; ask for disposition only if both intents cannot be preserved.
@@ -148,10 +146,6 @@ Trim the invocation and split it on whitespace into tokens. An invocation whose 
 | `help` | [references/modes/help.md](modes/help.md) ("This file owns the help invocation") | [help](modes/help.md) ("The invocation is `help` followed by zero or more tokens of any kind") |
 | `timeline` | [references/modes/timeline.md](modes/timeline.md) ("This file owns the timeline invocation") | [timeline](modes/timeline.md) ("The invocation is `timeline` followed by exactly one issue number") |
 
-This table is the only list of read-only keywords. A keyword is one lowercase word that is not an issue number or an allowed override. A new read-only mode adds its row here and owns its argument grammar in its mode file.
-
-`init` is not a read-only keyword and has no row in this table. The read-only rules below do not apply to init.
-
 Every read-only invocation follows these rules. A mode file may state a stricter rule, never a weaker one.
 
 - It creates or changes no label, comment, issue, PR, branch, worktree, evidence file, ledger, or process.
@@ -181,25 +175,12 @@ never adds:
   the exception; #181 records it for `scripts/launch.sh` and its test script;
   #419 records it for that script's `run-check`; #424 records it for its `event` and `ledger`);
 - a new stage, station, label, config field, or marker kind (unless an admitted
-  issue records the exception; #185 records it for the config field
-  `review_policy.residual_effect_approval`;
-  #297 records it for the config field `heavy_checks.max_concurrent`;
-  #303 records it for the config field `boundary_pass`;
-  #367 records it for the config field `review_policy.verify_voters`;
-  #377 records it for the config field `review_policy.voters`;
-  #388 records it for the config field `review_policy.distinct_backends`;
-  #294 records it for the config fields `triage.auto_accept_recommended` and
-  `triage.pause_categories`, the label `foreman:needs-human`, and the marker
-  kind `auto-answer`; #302 records it for the labels `foreman:risk-low`,
-  `foreman:risk-medium`, and `foreman:risk-high`;
-  #355 records it for the renamed `foreman:*` labels, the `foreman:` marker prefix, the `FOREMAN_` environment prefix, `.foreman.json`, `.foreman/`, and the state root `${XDG_STATE_HOME:-$HOME/.local/state}/foreman`);
+  issue records the exception);
 - a daemon, scheduler, watcher, or recurring job;
 - a database, store, or state service;
 - a host-skill copy, per-host plugin, or marketplace directory;
 - an external skill dependency.
 
-Foreman's own behavior is a skill procedure executed by the coordinator.
-Init-binary evidence: `references/contract.md` at `cd38fa1`.
 The executable non-goal does not apply to a target
 repository unless that repository is Foreman. A delivery reads the target
 repository's own conventions. It does not import this rule into that
@@ -284,8 +265,6 @@ The condition holds only when a pull request that is #M, or that closes issue #M
 The coordinator checks every entry at the ready station, after the admitted spec is published and before it creates or attaches the worktree or launches any worker. A delivery already past ready is not re-gated. A failed fetch or query, including a read of another repository that fails for missing access, is not an observation; recover it under [recovery](recovery.md) and do not start. The one exception is the issue read that makes M resolve to neither ("M resolves to neither only when"); it is the triage Ask above, not a recovery.
 
 If an entry does not hold, the dependent does not start: no worker launches and no worktree changes. It gets the `authority-required` blocker ([recovery](recovery.md) "| authority-required |") with the action "merge #M, then re-invoke" for each such #M; for an entry in another repository the action names `owner/repo#M`. Publish it with [blocker](../templates/blocker.md) "# Delivery blocked". Keep the stage label. On a later invocation, [recovery](recovery.md) "## Blocked overlays" governs overlay removal; the condition it observes is this section's condition.
-
-Inside a batch, [batch invocation](modes/batch-invocation.md) ("This file owns batch invocation order") owns ordering for an M in the set.
 
 ## Stage projection
 
@@ -395,10 +374,6 @@ before replacing it. Never kill processes by broad name or PID guesses.
 This section owns this table and when the coordinator checks it. Each row names one combination that the linked owner forbids; the owner states the rule and what follows a refusal.
 
 Check the table before you project a stage label, before you add `foreman:ready-to-deploy`, before you start a station, and before you launch a write worker. On a match, do not take that step and stay in the current station.
-
-Record the refusal as a `recovery` event ([telemetry.md](telemetry.md) ("failure, semantic progress comparison, hypothesis, next attempt")) whose failure reads `IC-N: REASON; missing: EVIDENCE`, with the row's ID and Reason and the evidence not observed. Its host status line ([telemetry.md](telemetry.md) ("Host status line rule")) and its `ledger.md` row carry that text.
-
-For an observed label combination that a row forbids, the repair record that [Stage projection](#stage-projection) ("labels are repaired from evidence and recorded, never treated as a terminal error") requires also names the row: the repair's `label-change` host status line ([telemetry.md](telemetry.md) ("including projection repair")) and its `ledger.md` row read `IC-N: REASON; repaired`.
 
 | ID | Combination | Owner | Reason |
 | --- | --- | --- | --- |

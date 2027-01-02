@@ -166,7 +166,7 @@ Owner: [references/contract.md](../../references/contract.md) ("## Stage project
 Do not leave a stale ready or tier label. Repair the issue label with the existing `gh issue edit` and
 ```
 
-Outcome: repaired; the pull-request label is removed and read back, the issue stage label is repaired from evidence, and the repair record names the row. Reason: IC-10: ready-to-deploy without the live gate; missing: affirmative `CLEAN` (observed `BEHIND`).
+Outcome: repaired; the pull-request label is removed and read back, and the issue stage label is repaired from evidence and recorded. Reason: IC-10: ready-to-deploy without the live gate; missing: affirmative `CLEAN` (observed `BEHIND`).
 
 ## IC-11
 

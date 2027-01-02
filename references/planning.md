@@ -45,12 +45,6 @@ planning proceeds. An empty sweep with no gap reads `no relevant history`
 followed by the commands run; an empty sweep with a gap lists its gap lines and
 commands instead. The single correction and resume do not repeat the sweep.
 
-[contract](contract.md) owns feature-map resolution and heading shape.
-
-[implementing](implementing.md) owns the feature-map write.
-
-Planning modes, each owned by its file and loaded through [SKILL.md](../SKILL.md) step 2 ("the first paragraph of each file under"): [feature-map adoption](modes/feature-map-adoption.md) ("This file owns feature-map adoption"), [feature-map audit](modes/feature-map-audit.md) ("This file owns the feature-map audit"), [ADR](modes/adr.md) ("This file owns the ADR rule"), [lessons](modes/lessons.md) ("This file owns the lesson rule"), [verification-path adoption](modes/verification-path.md) ("This file owns verification-path adoption"), [performance proof](modes/performance-proof.md) ("This file owns performance proof"), and [documentation backfill](modes/documentation-backfill.md) ("This file owns documentation backfill").
-
 1. Read the brief and the pack. For the initial plan the pack's Candidate is
    `no plan; diff empty at SHA` and the history sweep's lines, with the spec
    criteria, Open findings `none — no review yet`, Checks the repository commands the coordinator observed or `none
@@ -90,8 +84,6 @@ Planning modes, each owned by its file and loaded through [SKILL.md](../SKILL.md
    recommended answer, and no ordered item assumes an answer.
    [one-pass planning](plan-convergence.md) ("`Unsettled authority widening:` line")
    owns what the coordinator does next.
-   [references/ladder.md](ladder.md) ("## Module") owns the red flags and the
-   reader assumption.
 3. Produce [plan](../templates/plan.md). Map every acceptance criterion to ordered
    items with an observable outcome, affected area, verification command/seam,
    failure signal, and risk. Name final repository checks and real user-surface proof.
@@ -119,14 +111,7 @@ Planning modes, each owned by its file and loaded through [SKILL.md](../SKILL.md
    The script captures each command's exit status before testing that command's output, so a read or command error is never read as a pass.
    A negative search passes only on the search tool's "no match" exit, exit 1 for `grep` and `git grep`, and a count such as `grep -c` reads that exit as zero matches; any other non-zero exit fails the group.
    This rule covers only check scripts the plan writes; it does not change the repository's declared test command or the Markdown-only rule above.
-   Every citation of repository text in the plan follows [references/pack.md](pack.md) ("Citation rule"), which owns it.
    For each rule sentence the plan adds or changes in a procedure file, the plan's "Current behavior and data shape" section lists the owners that [CONTRIBUTING.md](../CONTRIBUTING.md) ("**Section contradiction.**") requires the author to name, each as a citation in the form [references/pack.md](pack.md) ("Citation rule") owns; that row owns the comparison, and [templates/brief.md](../templates/brief.md) ("No repository tour") governs an owner the pack does not name.
-   An Ordered items row for non-trivial logic names, inside its "Verification
-   command and failure signal" cell, the acceptance criterion its check is
-   derived from, the seam (the owning module's interface) it drives through,
-   and its test tier; a Markdown-only or exempt row names the Markdown-only
-   rule or the implementing exemption in that cell instead of a seam or tier.
-   [references/implementing.md](implementing.md) step 2 owns the exemption.
    Scale the plan to the change: a small CLI option needs a short behavior map,
    not repeated explanations of the same command in several sections.
    Fill Documentation impact. Map each changed public or operational behavior
@@ -139,7 +124,6 @@ Planning modes, each owned by its file and loaded through [SKILL.md](../SKILL.md
    The initial plan proposes a decomposition only when its ordered items form two or more groups, each group alone fully satisfies at least one acceptance criterion, each group can merge and be verified alone, and no two groups change the same file.
    Otherwise the plan proposes no decomposition, and [contract](contract.md) ("## Stage projection") sends the run to plan-review unchanged.
    A plan also proposes no decomposition when the admitted spec carries a `Parent:` line, or when the admitted issue or invocation states a correction, improvement, documentation backfill, feature-map adoption or audit, verification-path adoption, or lesson maintenance outcome.
-   [plan](../templates/plan.md) ("## Decomposition") owns the proposal's shape.
 4. In the single correction pass, the pack is the current plan text, all
    plan-review rows, the commands the plan names, and the rows' citations as Named
    files. [One-pass planning](plan-convergence.md) ("One correction means one pass over all N findings")
@@ -154,5 +138,4 @@ The planning result names [telemetry.md](telemetry.md) as the owner of the ledge
 Use [templates/result.md](../templates/result.md) for planning result headings. Complete when every acceptance criterion is covered, every item
 has observable verification and a failure signal, every prior finding has a
 supported proposed disposition, repository gates are named, the plan cites the
-pack and lists its operations, and the tree is unchanged. The next station and
-recovery of incomplete output follow one-pass planning.
+pack and lists its operations, and the tree is unchanged.

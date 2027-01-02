@@ -47,8 +47,7 @@ publication: exact head, command, exit, and pass or fail. A proof script path
 may be named. The script body is not the record.
 
 Publish these with marked plan/review/activity artifacts for reconstruction after
-local loss. Finding censuses retain origin links and separate verified closure,
-unresolved/reopened, and genuinely new findings; counts alone are not progress.
+local loss.
 
 ## Attempts
 
@@ -115,12 +114,6 @@ Every delivered question writes one `question-delivery` event per run when [tria
 
 The coordinator writes one `artifact` event after it observes each branch, worktree, pull request, marked comment, or report it creates. `type` is `branch`, `worktree`, `pull-request`, `report`, or, for a marked comment, its KIND from [contract](contract.md) ("## Marked Markdown artifacts"). `ref` is the artifact's name or URL. A first push that creates a remote branch is its own `branch` event, with `ref` `REMOTE/BRANCH`. An artifact found rather than created, and an edit of an existing comment, write none. An artifact created after [end of run](end-of-run.md) ("Event cutoff:") applies follows that cutoff, so the marked summary writes no `artifact` event, and the [boundary report](modes/boundary-pass.md) ("Print the boundary report once, as one block after the final message.") writes none.
 
-No validator, parser, helper, or event is needed to choose a station. A failed append or a malformed event is
-a telemetry gap under the gap rule below. A remote comment may still publish the
-gap. Continue.
-
-[end-of-run.md](end-of-run.md) ("this end-of-run order:") owns the end-of-run order.
-
 Host status line rule: while a run is active, the coordinator posts one line in
 the invoking host session when an event-table event occurs. Shape:
 `foreman OWNER/REPO#N · STATION · EVENT: FACT`, for example
@@ -176,8 +169,7 @@ The recurrence comparison is in [end-of-run.md](end-of-run.md) ("Recurrence comp
 This file owns the ledger, deletion, retention, and provenance. [contract.md](contract.md) owns
 resolution of `evidence.delete_pile` and owns `evidence.retain_replay`.
 
-`ledger.md` is the retained local record of totals and check outcomes. No switch
-suppresses it. The attempt-table field rules above are the ledger row.
+The attempt-table field rules above are the ledger row.
 
 This file owns the acceptance ledger row. Other files name this owner. Other
 files do not restate the row fields. The row is a ledger row in `ledger.md`.
@@ -246,8 +238,6 @@ A selected bundle is not pile only when the resolved `evidence.retain_replay`
 is `true`. When `evidence.retain_replay` is `false`, pile deletion is
 unchanged. `evidence.delete_pile: false` does not mark a run replayable.
 
-[modes/improvement.md](modes/improvement.md) ("This file owns the improvement invocation") owns replay selection and consumption, the improvement invocation, review corrections, the no-new-violations guard, and the comment rule. Trigger: the resolved `evidence.retain_replay` is `true`, an improvement invocation consumes replay inputs, or the admitted issue or the text invocation states an improvement invocation.
-
 Do not add a skill or service. Do not add a path for the bundle.
 
 No mid-run deletion. At ready-to-deploy, after the ready-label read-back still
@@ -269,6 +259,4 @@ and it does not remove the shared checkout. When the switch is `false` or the
 ledger is incomplete, the worktree stays.
 
 Before ready-to-deploy, the pile and the worktree stay while a worker is active
-or while the attempt's ledger row is unwritten. A manual cleanup before that
-point names one verified run directory. Shipping this text does not delete
-existing evidence directories.
+or while the attempt's ledger row is unwritten.

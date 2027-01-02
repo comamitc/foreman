@@ -42,4 +42,3 @@ Add `## Reviewed plan`, `## Coverage`, `## Spec`, `## Standards`,
 Complete when all criteria/items are examined against the pack, the complete
 feedback set is recorded, the result cites the pack and lists its operations, and
 a supported verdict is present.
-Coordinator publishes a marked plan-review comment. [one-pass planning](plan-convergence.md) ("## Fixed sequence") owns what follows, and its section ("## Prerequisites versus implementation obligations") owns typed recovery.

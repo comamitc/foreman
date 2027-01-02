@@ -46,18 +46,10 @@ It records that check under the result's `## Checks` as [templates/result.md](..
 It still runs each check that is not heavy; [planning.md](../planning.md) ("Mark each declared check heavy or not heavy") owns their order and stop.
 After the station the coordinator does not wait for a worker attempt or a denial of a heavy check; [shared.md](shared.md) ("The coordinator accepts a same-head check record") owns its run of a check whose record has an `unknown` field, and [planning.md](../planning.md) ("Mark each declared check heavy or not heavy") owns the order, the stop, and the restart that run follows.
 When a red, green, or bite observation needs a heavy check, the coordinator makes that run after the station and the worker makes none; the worker records the observation under Acceptance proof as not run, with the commit or the reversible fault the run needs, and the proof stays unresolved until the coordinator's run shows what [implementing.md](../implementing.md) ("Show each required check failing") and [findings.md](../findings.md) ("**Bite:**") require.
-Flock denial evidence: #312, #314, #316, and #318, where Claude Code denied the worker's `flock`-wrapped heavy check with "What 'flock' starts can't be checked before it runs" and the coordinator ran it; Claude Code 2.1.305 (#323) and 2.1.306 (#324) denied it too.
 Under both recipes and every mode tested (`plan`, `manual`, `dontAsk`), Claude Code runs a command it classifies as read-only, such as `cat README.md` or `git status --porcelain && echo x`, without a matching allow entry; `--allowedTools` does not constrain such commands. The control that replaces the allowlist for them is the `--disallowedTools` list, the read recipe's `--tools Read,Bash` under `manual`, which denied each tested shell command that creates or changes a file, and the brief's turn ceiling, numbered operation list, and head and tree comparison. Allowlist probe evidence: #308.
-Read-station deny probe evidence: commits 5542194 and 1af7446.
-Claude CLI 2.1.305 under `--permission-mode dontAsk` returned a result within 10 seconds in the 2026-10-20 probe, ran the allowed commands `git rev-parse HEAD` and `git status --porcelain`, and denied `touch`, an out-of-list command that writes a file; the file was absent afterwards. `dontAsk` probe evidence: #323.
 Do not use `dontAsk` in a Claude recipe: the read recipe was verified under `manual` and the write recipe under `acceptEdits`, not under `dontAsk`. No turn-cap
 flag exists; the brief ceiling is the control. Never use bypassPermissions or
-skip-permission flags without explicit unsafe_autonomy. Claude 2.1.278 is not a
-verified metadata grant. `--add-dir` on both `<repo>/.git` and
-`<repo>/.git/worktrees/capstan+N` under `--permission-mode acceptEdits` was denied
-as a sensitive file. Issue https://github.com/comamitc/capstan/issues/102 reports
-a Claude 2.1.282 commit with `acceptEdits`, allowed `git add` and `git commit`,
-and empty `permission_denials`. This host did not reproduce that result. Do not
+skip-permission flags without explicit unsafe_autonomy. Do not
 set `unsafe_autonomy`.
 
 Observed JSON fields of the stream's final `result` event: `session_id`, `result`,
@@ -121,5 +113,3 @@ Two optional operator settings help the coordinator host. Foreman never writes e
   }
 }
 ```
-
-Settings evidence: Claude Code 2.1.304; `permissions.allow` checked against https://code.claude.com/docs/en/permission-modes (allow rules resolve before the classifier, and narrow rules stay in effect in auto mode); `autoMode.environment` checked against https://code.claude.com/docs/en/auto-mode-config and the `environment` key printed by `claude auto-mode defaults`, read 2026-10-19.
