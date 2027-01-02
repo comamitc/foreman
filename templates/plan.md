@@ -60,8 +60,6 @@ Repository checks and real user-surface demonstration.
 
 [references/planning.md](../references/planning.md) step 3 ("Mark each declared check heavy or not heavy") owns the marks and the order.
 
-[references/planning.md](../references/planning.md) step 3 ("A check script the plan writes") owns how a planned check script is built.
-
 ## Revision response
 
 Every prior actionable finding as [finding resolution](../references/findings.md) ("## Record the obligation")

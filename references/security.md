@@ -53,8 +53,6 @@
    publishes verbatim per [end-of-run.md](end-of-run.md); it passes the same
    credential inspection. Preserve original error information apart from redaction so recovery can
    reason from it. Treat unknown usage format as a telemetry gap, not a secret leak.
-8. [telemetry.md](telemetry.md) owns the ledger and pile deletion. Do not delete
-   the ledger. Do not recurse over the evidence root.
 
 Security scope: a change is in security scope when it touches authentication,
 authorization, credentials or secrets, permission or sandbox settings, trust

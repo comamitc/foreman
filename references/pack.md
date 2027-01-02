@@ -9,7 +9,6 @@ carry reads `none` plus the reason.
    plan comment URL and revision, or `BASE...HEAD` SHAs).
 2. `## Acceptance criteria`: the applicable criteria quoted from the admitted spec.
 3. `## Candidate`: the candidate verbatim, by station.
-   - Initial planning: [planning](planning.md) ("runs the history sweep once") owns its history lines.
    - Plan-review and single correction: the current plan text in full.
    - Implementing: the plan's identity lines (specification revision, observed
      head / base, planning step) and its `Ordered items`, `Documentation impact`,
@@ -41,7 +40,6 @@ carry reads `none` plus the reason.
    A pack that quotes a review-file sentence also carries the review-file precedence that [references/review-convergence.md](review-convergence.md) ("A review file can add review depth") owns, with the resolved `block_threshold` and `min_confidence`.
    When the candidate changes or deletes a quoted review file, the coordinator writes its text at the fetched base SHA with `git show <fetched base SHA>:<path>` into an evidence subdirectory that the pack names for reading, names that copy under `## Named files` in its own entry whose reason names the review file, and keeps the review file's own entry that "Pack check:" requires, whose reason says the file is changed or deleted at HEAD and names the copy.
    A worker reads that file's quoted anchors in the copy and does not open the head file for them; [references/harnesses/claude.md](harnesses/claude.md) ("each evidence subdirectory the pack names for reading") owns the read grant for that subdirectory.
-   This is a content rule, not a reading ban; [references/harnesses/shared.md](harnesses/shared.md) ("A worker inherits its host's instructions") owns host instructions.
    Each quoted repository rule, here or on a compact `Rule:` line, carries its policy row from `ledger.md` as
    carried evidence, not a verdict; [references/telemetry.md](telemetry.md) owns the policy row.
    For code review, include the effective policy, severity/confidence
@@ -84,7 +82,6 @@ A quote line cites the backticked path that opens it, after any list or blockquo
 On a line that opens with no backticked path, a `path:line` starts the line or follows a space, `(`, or backtick, its path holds a letter, and its line hint is followed by no `:`, letter, or digit, so a timestamp such as `2026-10-20T15:12:49Z` or `15:12` cites nothing.
 A compact pack is one whose last non-blank line starts `Criterion:`, `Rule:`, `Check:`, or `Named file:`; the lines read are the closing run of such lines and blank lines, where a `Rule:` line cites the path after `Rule:`, backticked or not, and a `Named file:` line names the backticked path after `Named file:`.
 A cited path and a named path are compared without a `:line` or `:line-range` hint, a leading `./`, or a leading worktree path.
-`scripts/launch.sh pack` checks this; [references/harnesses/shared.md](harnesses/shared.md) ("The coordinator runs the pack check") owns when it runs.
 
 Real-run evidence checklist: real-run evidence is evidence the coordinator itself produces by running an invocation or a launch for an acceptance criterion; worker output and declared checks are not real-run evidence.
 Before writing a code-review pack that carries real-run evidence, the coordinator checks that evidence against these four items:
@@ -150,5 +147,3 @@ The coordinator records a notes line in `ledger.md` naming each check's command,
 Evidence scripts stay under the delivery's evidence root, outside the repository.
 When a worker reports a defective evidence check, the worker does not repair it; the coordinator repairs it, records the old and new check in `ledger.md`, and repeats the bite.
 The next review pack carries the change, and the reviewer judges whether it weakened the check.
-
-[references/findings.md](findings.md) ("## Closure proof gate") owns closure proof for the effective blocking findings an implementing or fix brief carries.

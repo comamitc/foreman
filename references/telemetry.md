@@ -47,8 +47,7 @@ publication: exact head, command, exit, and pass or fail. A proof script path
 may be named. The script body is not the record.
 
 Publish these with marked plan/review/activity artifacts for reconstruction after
-local loss. Finding censuses retain origin links and separate verified closure,
-unresolved/reopened, and genuinely new findings; counts alone are not progress.
+local loss.
 
 ## Attempts
 
@@ -102,7 +101,7 @@ Every event line is one JSON object with `time`, `kind`, `delivery`, `station`, 
 The coordinator writes each of its own lines with `scripts/launch.sh event --events FILE --delivery OWNER/REPO#N --station S --attempt A --kind K NAME=VALUE...`, and never types a JSON line. Pass `unknown` for a value that was not observed, and `--time` when the event's time is not now. Pass a value that holds issue, comment, check-output, or worker text with `--file NAME=PATH`, redacted, never inside a shell command. `model` is the requested model. A failed worker attempt, a probe included, has a `recovery` event at that attempt's station and attempt. The `label-change` that adds `foreman:ready-to-deploy` ends the Total. A blocker for review exhaustion has a `reason` that starts with `review-exhausted`.
 
 Two scripts write their own events:
-- The run script that [harnesses/shared.md](harnesses/shared.md) ("A run script that `scripts/launch.sh write` writes takes `--capture DIR`") describes writes its worker's `worker-start`, `worker-end` and coordinator `tool-call` events, and appends each worker `tool-call` line when that call completes, during the worker run. The coordinator does not read those lines during the run. A worker call's `start` and `end` are the arrival times of its start and end records in the capture's stream. At worker-end, a `telemetry-error` file in the capture becomes one `telemetry-gap` that cites it. When the run script ended without its `worker-end`, for example after a stop or a timeout, the coordinator writes the missing worker and `tool-call` events, with the exit it observed.
+- The run script that [harnesses/shared.md](harnesses/shared.md) ("A run script that `scripts/launch.sh write` writes takes `--capture DIR`") describes writes its worker's `worker-start`, `worker-end` and coordinator `tool-call` events, and appends each worker `tool-call` line when that call completes, during the worker run. The coordinator does not read those lines during the run. A worker call's `start` and `end` are the arrival times of its start and end records in the capture's stream. When the run script ended without its `worker-end`, for example after a stop or a timeout, the coordinator writes the missing worker and `tool-call` events, with the exit it observed.
 - The coordinator runs each such check with `scripts/launch.sh run-check`: a check it starts that gets a `check` event. That writes the check's `check` and `tool-call` events when the check exits, and exits with its status. `--command` is the exact invocation, never issue or comment text, and `--dir` is the directory it runs in. A `telemetry failed` line on its stderr is one `telemetry-gap`. To stop such a check early, the coordinator sends `run-check` TERM and waits for it to exit; KILL leaves the check running.
 
 A Grok or Oh My Pi worker runs on a prose recipe, so the coordinator writes its worker and `tool-call` events, with the process start and exit of the supervisor record. When that record is gone they are `unknown`, and the summary names the gap. Its `tokens` is the harness's own reported total when it reports one, otherwise the sum of the fields whose documented meanings do not overlap, and `unknown` when the overlap cannot be settled. Do not add a session total and the turn totals inside it. Its `usage` is the reported fields as `field=value`. Pass `reported_model` when it reports one. Its tool-call durations are `unknown`, recorded as one `telemetry-gap` per attempt.
@@ -114,12 +113,6 @@ Every Ask round a delivery run asks on its issue writes `question` and `answer` 
 Every delivered question writes one `question-delivery` event per run when [triage](triage.md) ("Question delivery:") settles its outcome, with the `round` and `number` of its `question` event, or, for a round that "Failed read-back:" leaves unpublished, of its unpublished question, and one `ledger.md` line `Delivery: QUESTION_ID OUTCOME — EVIDENCE`. `evidence` is the tool name and its result status, with the redacted error on `failed`, or the reason on `handed-off` and `not-attempted`; it holds no answer text. The delivery outcome is apart from the blocked state: no outcome adds or removes a label. An auto-accepted question and a round with no active delivery run write no `question-delivery` event. A run that wrote no outcome for a question it held unanswered ended before one, which nothing reconstructs. A cycle round writes these events in each linked delivery's own `events.jsonl`, under that delivery's `round` and `number`: one `question` event for each question of its blocker, one `question-delivery` event with the outcome of the one presentation and `evidence` that names the canonical ID, and one `answer` event with the one answer URL.
 
 The coordinator writes one `artifact` event after it observes each branch, worktree, pull request, marked comment, or report it creates. `type` is `branch`, `worktree`, `pull-request`, `report`, or, for a marked comment, its KIND from [contract](contract.md) ("## Marked Markdown artifacts"). `ref` is the artifact's name or URL. A first push that creates a remote branch is its own `branch` event, with `ref` `REMOTE/BRANCH`. An artifact found rather than created, and an edit of an existing comment, write none. An artifact created after [end of run](end-of-run.md) ("Event cutoff:") applies follows that cutoff, so the marked summary writes no `artifact` event, and the [boundary report](modes/boundary-pass.md) ("Print the boundary report once, as one block after the final message.") writes none.
-
-No validator, parser, helper, or event is needed to choose a station. A failed append or a malformed event is
-a telemetry gap under the gap rule below. A remote comment may still publish the
-gap. Continue.
-
-[end-of-run.md](end-of-run.md) ("this end-of-run order:") owns the end-of-run order.
 
 Host status line rule: while a run is active, the coordinator posts one line in
 the invoking host session when an event-table event occurs. Shape:
@@ -176,8 +169,7 @@ The recurrence comparison is in [end-of-run.md](end-of-run.md) ("Recurrence comp
 This file owns the ledger, deletion, retention, and provenance. [contract.md](contract.md) owns
 resolution of `evidence.delete_pile` and owns `evidence.retain_replay`.
 
-`ledger.md` is the retained local record of totals and check outcomes. No switch
-suppresses it. The attempt-table field rules above are the ledger row.
+The attempt-table field rules above are the ledger row.
 
 This file owns the acceptance ledger row. Other files name this owner. Other
 files do not restate the row fields. The row is a ledger row in `ledger.md`.
@@ -226,10 +218,6 @@ Provenance records three separate model facts for each launch: the requested mod
 A routed backend is evidenced only by a source the coordinator already captures that states the serving model separately from the requested name, and the record names that source.
 Neither the requested model nor the reported model is a routed backend by itself, and Foreman reads no router header or router log.
 The model fields that [omp](harnesses/omp.md) ("Assistant messages"), [claude](harnesses/claude.md) ("Observed JSON fields of the stream's final `result` event"), and [grok](harnesses/grok.md) ("Observed JSON fields:") name, the reported model/provider and `modelUsage`, are reported models, not routed-backend sources; a routed backend with no named source stays `unknown` and is never inferred.
-No switch suppresses provenance. Delivery
-identity, run identity, and attempt identity stay distinct. Retention does not
-change branch identity. Retention does not change pull-request identity. The
-ledger records the resolved `evidence.retain_replay`.
 
 If `run.md` or `events.jsonl` exists, its required facts are already in
 `ledger.md` before it may be deleted. Remote marked comments are still
@@ -245,8 +233,6 @@ The pile is exactly `briefs/`, `results/`, `workers/`, `checks/`, `toolchain/`,
 A selected bundle is not pile only when the resolved `evidence.retain_replay`
 is `true`. When `evidence.retain_replay` is `false`, pile deletion is
 unchanged. `evidence.delete_pile: false` does not mark a run replayable.
-
-[modes/improvement.md](modes/improvement.md) ("This file owns the improvement invocation") owns replay selection and consumption, the improvement invocation, review corrections, the no-new-violations guard, and the comment rule. Trigger: the resolved `evidence.retain_replay` is `true`, an improvement invocation consumes replay inputs, or the admitted issue or the text invocation states an improvement invocation.
 
 Do not add a skill or service. Do not add a path for the bundle.
 
@@ -269,6 +255,4 @@ and it does not remove the shared checkout. When the switch is `false` or the
 ledger is incomplete, the worktree stays.
 
 Before ready-to-deploy, the pile and the worktree stay while a worker is active
-or while the attempt's ledger row is unwritten. A manual cleanup before that
-point names one verified run directory. Shipping this text does not delete
-existing evidence directories.
+or while the attempt's ledger row is unwritten.

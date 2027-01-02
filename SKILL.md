@@ -58,7 +58,7 @@ Before step 1, read [contract](references/contract.md) "## Read-only invocations
 8. **Advance and re-observe.** Only after step 5's result acceptance holds, project
    the next stage label and read it and external state back. Repeat the loop.
 
-[references/telemetry.md](references/telemetry.md) ("Host status line rule") owns the host status line for steps 4, 7, and 8. [references/end-of-run.md](references/end-of-run.md) ("Emission follows the summary read-back.") owns the final message's attempt table.
+[references/telemetry.md](references/telemetry.md) ("Host status line rule") owns the host status line for steps 4, 7, and 8.
 
 | Station | Reference | Owner |
 | --- | --- | --- |
@@ -71,8 +71,6 @@ Before step 1, read [contract](references/contract.md) "## Read-only invocations
 | fix | [fix](references/fix.md), [code-review convergence](references/review-convergence.md), only for effective blockers | fresh primary |
 | pre-merge | [pre-merge](references/pre-merge.md), [end of run](references/end-of-run.md) | coordinator and repair workers |
 
-[contract](references/contract.md) "## Identity and authority" owns the fetch-then-worktree order.
-
 Stop only at verified `foreman:ready-to-deploy`, a verified review-exhausted
 blocked overlay, a verified question blocker that [triage](references/triage.md)
 ("publish each round as a question blocker") owns, with a question
@@ -81,7 +79,5 @@ human capability or budget decision from recovery,
 a verified decomposition end that [decomposition](references/modes/decomposition.md)
 ("**Decomposition end.**") owns, or user cancellation. Pending infrastructure and
 activity markers call for bounded waiting and observation, not abandonment.
-A correction invoker's answer that picks nothing to fix now is user cancellation after filing; [correction](references/modes/correction.md) ("Filing-only end") owns that end.
-[boundary pass](references/modes/boundary-pass.md) ("**Stop fit.**") owns how a boundary pass relates to these stops.
 On resume, [references/recovery.md](references/recovery.md) owns blocked-overlay
 removal. A formerly ready PR must satisfy the live gate again.

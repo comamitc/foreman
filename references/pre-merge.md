@@ -55,8 +55,6 @@ Order: base drift/conflicts → CI → required approvals → final mergeability
    still expected, start `sleep 60; gh pr checks … --watch …` again as one
    background process within the remaining bound. The CI timeout is a
    diagnosis/re-observation boundary, not a human blocker or automatic success.
-
-   CI waits and repair workers: see [telemetry](telemetry.md) ("The attempt table has these columns, in this order").
 4. Observe review decision and required approvals. Agent census approval does not
    substitute for required GitHub human review. Missing required approval uses
    `authority-required` with one concrete requested action. Resume on observation.
@@ -365,11 +363,8 @@ Order: base drift/conflicts → CI → required approvals → final mergeability
    holds, remove the pull-request label and read it back as that section states.
    Read `capstan:ready-to-deploy` and `capstan:risk-*` as [contract.md](contract.md) ("## Compat read path") reads them.
 
-   [telemetry.md](telemetry.md) owns the attempt-table field rules and the end-to-end wall.
    [end-of-run.md](end-of-run.md) owns emission and the end-of-run order. After the ready-label read-back,
    follow that order. Stop without merging or deploying.
 
 Technical repair workers use [templates/result.md](../templates/result.md), including
 `## Resulting head` and `## Original failure verification`. Failed attempts use shared recovery.
-
-[references/publication.md](publication.md) owns publication.

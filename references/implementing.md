@@ -3,18 +3,6 @@
 The coordinator extracts the [finding resolution](findings.md) closure-row
 requirements into the pack; the worker reads the brief and the pack.
 
-[contract](contract.md) owns feature-map resolution and heading shape.
-
-[modes/feature-map-adoption](modes/feature-map-adoption.md) ("This file owns feature-map adoption") owns feature-map adoption.
-
-[modes/documentation-backfill](modes/documentation-backfill.md) ("This file owns documentation backfill") owns documentation backfill.
-
-[review](review.md) owns what counts as a required map update.
-
-[modes/feature-map-audit](modes/feature-map-audit.md) ("This file owns the feature-map audit") owns the feature-map audit.
-
-[modes/adr](modes/adr.md) ("This file owns the ADR rule") owns the ADR rule.
-
 When a map is present and [review](review.md) requires a map update, the plan names the feature file and the index line. The implementing pack includes those paths as Named files. Write that update in the same commit as the behavior.
 
 When a delivery has no map, or the change does not require a map update, write no feature file and no index line.
@@ -49,8 +37,6 @@ The coordinator runs [toolchain](toolchain.md) before this worker launches.
    trusting it, and passing with the change.
    One run of a check is the red observation for every case whose failure that run shows for its stated reason; a case needs a separate fault-injection run only when no earlier run shows it failing.
    Planted defects for different cases may share one run when each defect changes only its own case's behavior and the output names each failing case.
-   A shared red run of a heavy check keeps the order [references/planning.md](planning.md) ("Mark each declared check heavy or not heavy") owns.
-   At a Claude write station, [references/harnesses/claude.md](harnesses/claude.md) ("A heavy check at a write station gets no allow entry") owns who makes a red, green, or bite run of a heavy check.
    Record the red or fault-injection observation under Acceptance proof;
    [references/review.md](review.md) owns the discriminating-check rule.
    [references/ladder.md](ladder.md) ("## Check") owns the check's derivation,
@@ -89,13 +75,8 @@ The coordinator runs [toolchain](toolchain.md) before this worker launches.
    explicitly; technical failures stay in implementing recovery, not planning or `fix`.
    Run all declared final checks except a silent check and exercise the real user
    surface. Use the exact invocation the brief carries, in the order [references/planning.md](planning.md) ("Mark each declared check heavy or not heavy") owns.
-   At a Claude write station, [references/harnesses/claude.md](harnesses/claude.md) ("A heavy check at a write station gets no allow entry") owns which of these checks the worker runs.
    For a silent check, record the coordinator
-   result in the form `references/harnesses/shared.md` states. Record actual
-   commands, working directories, exit statuses, and output/evidence paths,
-   each check's head SHA as
-   [templates/result.md](../templates/result.md) ("## Checks") defines it, and
-   the resulting head SHA.
+   result in the form `references/harnesses/shared.md` states.
 5. Prepare PR text with Why, Scope, Tradeoffs, Blast Radius, and Verification.
    Blast Radius states reversibility, rollback or mitigation, affected
    surfaces, and human attention. It cites its basis: the diff, commands,
@@ -111,8 +92,7 @@ The coordinator runs [toolchain](toolchain.md) before this worker launches.
    residual effect may state its reversibility in one line. Human attention
    names specific files, decisions, effects, or unverified items, or states
    that nothing is needed beyond normal review. Generic advice such as
-   "review carefully" does not satisfy it. Add a compact before/after or
-   diagram only where it clarifies the change. Blast Radius is not a numeric
+   "review carefully" does not satisfy it. Blast Radius is not a numeric
    risk score; [pre-merge.md](pre-merge.md) ("Ready backstop:") owns the
    readiness withhold its residual effects can drive.
    [pre-merge.md](pre-merge.md) ("Risk tier:") owns the `Risk tier:` line,
@@ -131,7 +111,7 @@ The coordinator runs [toolchain](toolchain.md) before this worker launches.
 
    Evidence section: the PR text has an `## Evidence` section, placed as "PR body order:" below states. The section holds exactly two bullet lines, `- **Before:** ...` and `- **After:** ...`, each of one or two plain-language sentences. Before states what failed or misbehaved before the change, in plain words. After states what happens now and which checks pass, with each check's count of tests, groups, or assertions when its recorded output reports one. The PR-text author writes both lines from the check runs recorded for Verification. Every claim in Before and After traces to a run that Verification records. Evidence invents no count; a check whose recorded output reports no count is named without one. For a change with no failing run before it, such as a pure addition or a documentation-only change, its Before line says that no check failed before the change and states, in plain words, what was absent or how the behavior was before. When the Verification visual-proof part that "Visual proof:" above describes carries an image or a recording, the After line links that capture with the same URL that Verification uses. When the capture is an inline terminal transcript, which has no URL, the After line names the Verification visual-proof part in words and carries no link. When proof is not required or is missing, the After line carries no proof link. The section summarizes Verification and does not replace Verification. It is not a pre-merge check, a risk-tier input, or a readiness gate; review judges it.
 
-   Door line: directly after the `Foreman: owner/repo#N` and `Closes #N` lines, the PR text has a Door line, `Door: one-way · Blast radius: WORDS` or `Door: two-way · Blast radius: WORDS`, where WORDS is one or two words that name the affected surface. The author writes it from the same diff-based basis as Blast Radius and sets the value from the reversibility state that "Reversibility uses three states" above names: `two-way` when a code revert undoes the change; `one-way` when residual effects remain; and `one-way` when reversibility is unknown, also when residual effects and unknown apply together. The PR text has a `How to revert:` line directly after the Door line. For a two-way door it names the exact revert step, such as `git revert <merge sha>`. For a one-way door it names the revert, each residual effect the revert leaves, and the cleanup step for that effect, or states that the effect cannot be undone. The Door line and the `How to revert:` line summarize Blast Radius and do not replace it; Blast Radius stays the basis. [pre-merge](pre-merge.md) ("Door line:") owns the pre-merge check of both lines.
+   Door line: directly after the `Foreman: owner/repo#N` and `Closes #N` lines, the PR text has a Door line, `Door: one-way · Blast radius: WORDS` or `Door: two-way · Blast radius: WORDS`, where WORDS is one or two words that name the affected surface. The author writes it from the same diff-based basis as Blast Radius and sets the value from the reversibility state that "Reversibility uses three states" above names: `two-way` when a code revert undoes the change; `one-way` when residual effects remain; and `one-way` when reversibility is unknown, also when residual effects and unknown apply together. The PR text has a `How to revert:` line directly after the Door line. For a two-way door it names the exact revert step, such as `git revert <merge sha>`. For a one-way door it names the revert, each residual effect the revert leaves, and the cleanup step for that effect, or states that the effect cannot be undone.
 
    Divergence line: directly after the `How to revert:` line, the PR text has one `Divergence from issue:` line. The PR-text author compares the delivered result with the original request that the admitted spec keeps verbatim, using the admitted spec's Decisions, the published plan, the review dispositions, and the three-dot diff `git diff BASE...HEAD` against the resolved base. A triage Ask answer, and any later plan, review, or fix decision, is listed when it changes scope, chooses an approach, or adds an agreement that the original request did not state. A triage Evidence or Default settlement is listed only when it changes scope or approach. With nothing listed, the line is exactly `Divergence from issue: None`. Otherwise the line is `Divergence from issue:` followed by a short bullet list. Each item names one kind (changed scope, different approach, or an agreement the original request did not state), the change in plain words, and the station that settled it (triage, planning, review, or fix). Whenever Foreman writes the PR text again, the PR-text author refreshes the line from these inputs, so the line describes the head that the PR text describes. A pre-merge body repair that writes only the lines its rule names, at an unchanged head, keeps the line as read back. The line is disclosure: it is not a pre-merge check, a risk-tier input, or a readiness gate, and it adds no `foreman:needs-human` label; review judges it, as it judges Behavior diff and Evidence. [pre-merge](pre-merge.md) ("Risk tier:") owns the tier inputs, and [triage](triage.md) ("Auto-triage:") owns `foreman:needs-human`.
 
@@ -157,7 +137,6 @@ coordinator; do not manufacture a change to satisfy the nonempty criterion.
 Coordinator independently checks evidence;
 [references/harnesses/shared.md](harnesses/shared.md) ("The coordinator accepts a same-head check record")
 owns whether it runs a declared check again. It applies the closure proof gate
-for every carried effective blocker. [references/publication.md](publication.md)
-owns publication. Implementing is not complete, and no review starts, until
+for every carried effective blocker. Implementing is not complete, and no review starts, until
 every coordinator-run silent check declared for it has exited 0. A silent-check
 failure is implementing recovery, not `fix`.

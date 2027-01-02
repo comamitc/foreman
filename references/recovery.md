@@ -34,8 +34,6 @@ preserve the active stage while recovering.
    | resolved same_failure_attempts reached (default 2) | fresh secondary independent diagnosis, then fresh primary repair |
    | same failure after diagnosis and repair | one configured fallback attempt per original failure scenario per run; if unavailable or already attempted, fresh primary with a materially different hypothesis |
    | failed seat: a voter or a launch probe of a seat of a non-empty `review_policy.voters` fails, including an unavailable harness or model | the other rows that match the failure apply to that same seat, with its harness, model, effort, and recipe, up to and including the "resolved same_failure_attempts reached" row, whose repair changes no seat setting; the seat is never dropped and never swapped to a fallback or to another harness or model; in place of the "same failure after diagnosis and repair" row, the seat is exhausted: the vote stays incomplete, and the coordinator publishes a `review-exhausted` blocker as "## Blocked overlays" states, with [blocker](../templates/blocker.md) ("# Delivery blocked"), naming the seat index, harness, model, and redacted raw error and the resume conditions that [code-review convergence](review-convergence.md) ("## Verification vote") publishes for an exhausted seat; add `foreman:blocked` and keep the stage label; the delivery stops; an expired login follows its own row |
-   | actionable plan findings | single correction against the complete census, then implementing with every obligation; apply plan-convergence.md |
-   | actionable code review findings | bounded review/fix loop with review-convergence.md partitioning, findings.md reconciliation, and the pre-push closure proof gate |
    | recurrent/reopened scenario after a claimed fix | record the insufficient red/green/bite proof, obtain fresh secondary diagnosis, then use a materially different primary repair hypothesis |
    | conflicts/CI | pre-merge reference's ordered recovery |
    | telemetry/local artifact/helper failure | recreate from remote evidence or use direct existing CLI; note the gap |
@@ -100,9 +98,6 @@ All other blocked overlays identify a missing human capability:
 | authority-required | required approval or action beyond v1 authority |
 | safety-boundary | explicit authority for a production-affecting/destructive step |
 | budget-approval | more time, scope change, or cancel at circuit breaker |
-
-Failure to create this worktree's `index.lock` after the verified grant is
-technical recovery, not `safety-boundary`. `unsafe_autonomy` is not the remedy.
 
 Use [blocker](../templates/blocker.md). For human-capability blockers, publish one
 concrete action and why an agent cannot supply it. For review exhaustion, publish

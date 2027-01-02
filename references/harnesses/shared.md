@@ -10,10 +10,7 @@ when a newer release changes flags.
 1. Resolve role/configuration using the contract. Null model/effort omits those
    flags intentionally; explicit unsupported effort is a visible configuration
    failure, not silently omitted. Record actual reported model or `default/unknown`.
-2. Prepare owner-only brief, pack, and result paths outside the product tree. The
-   brief names the pack as the worker's required task reading and, at read
-   stations, the numeric turn ceiling; the pack is sized to the unit.
-   The coordinator runs the pack check, `scripts/launch.sh pack PACK --worktree WORKTREE`, on each pack after its last edit and before the launch that uses it, and launches only after it exits 0; on exit 1 it adds each entry the error names and runs it again. [pack](../pack.md) ("Pack check:") owns what the check requires.
+2. The coordinator runs the pack check, `scripts/launch.sh pack PACK --worktree WORKTREE`, on each pack after its last edit and before the launch that uses it, and launches only after it exits 0; on exit 1 it adds each entry the error names and runs it again. [pack](../pack.md) ("Pack check:") owns what the check requires.
    A worker inherits its host's instructions: the files its harness loads from the operator's host configuration and the files they direct it to read.
    A brief never forbids reading them and never contradicts them.
    A brief contradicts host instructions when the worker cannot follow both at its station: a brief sentence forbids what a host instruction requires there, or requires what a host instruction forbids.
@@ -34,9 +31,7 @@ when a newer release changes flags.
    `references/harnesses/codex.md` owns the Codex read-station result rule. This
    file names those owners and does not restate those procedures. Where
    `references/harnesses/grok.md` or the Codex read-station result rule applies,
-   use that owner's prompt instead of the write sentence in this paragraph. Put
-   the launch prompt in an evidence file or
-   stdin; do not expand the entire brief into argv. Read security before
+   use that owner's prompt instead of the write sentence in this paragraph. Read security before
    persistence/capture.
 3. Use existing CLI controls for the narrowest unattended access the station needs.
    Inspect effective user/project settings for unsafe overrides without exposing
@@ -55,7 +50,6 @@ when a newer release changes flags.
    [claude.md](claude.md) ("## Claude Code host") or
    [codex-nested-host.md](codex-nested-host.md) ("## Nested host") names. The
    timeout above bounds it; [references/recovery.md](../recovery.md) ("Stop/hand off owned processes explicitly on cancel") owns stopping it.
-   [references/telemetry.md](../telemetry.md) owns the host status line.
 
 A silent check is a declared check that can stay silent longer than the selected harness's command-log window. That window is the harness's own. This rule adds no Foreman number or timeout. The worker_timeout_min bound and timeout exit 124 above still apply to the station process. They are not this check's result.
 
@@ -139,11 +133,7 @@ Codex read-probe prompt: `Launch probe. Run exactly one command: cat <<'EOS'` / 
 Write-probe prompt: `Launch probe. Run exactly one command: git add --refresh -- . If it exits 0, reply with exactly FOREMAN_PROBE_OK. Otherwise reply with its exit code and stderr. Run nothing else.`
 For a Claude write probe, [references/harnesses/claude.md](claude.md) ("The coordinator grants host-directed files") owns the prompt, pass signal, and redaction that a host grant adds.
 
-`git add --refresh -- .` creates the worktree's `index.lock`, which a commit needs, and fails with `Unable to create '…/index.lock'` when the grant cannot write it. It stages nothing.
-
 Before the write probe, the coordinator runs `git status` once so the index's stat data is current. Then, before and after the probe, it records HEAD, `git status --porcelain=v1 --untracked-files=all` run with `GIT_OPTIONAL_LOCKS=0`, the SHA-256 of the index file's bytes at `git rev-parse --git-path index`, and whether `git rev-parse --git-path index.lock` exists. Identical records with no lock mean no residue. A difference fails the probe and is recovery evidence.
-
-A probe built with `scripts/launch.sh write` writes the probe capture of step 5 above, and the coordinator judges the pass conditions from it.
 
 A probe passes only when all of these hold: the process exits 0; the reported model response is exactly `FOREMAN_PROBE_OK`; the harness's own event record shows the commands the worker ran, and the harness reports these permission denials: for a write probe exactly one command, `git add --refresh -- .`, with exit 0, and no permission denial; for a Claude read probe exactly one command, the heredoc of the Claude read-probe prompt, denied, and exactly one permission denial, for that command; for a Codex read probe exactly one command, the here-document of the Codex read-probe prompt, with exit 0, and no permission denial; and, for the write probe, no residue remains. The model's reply alone does not prove that a command ran. The Claude signals are the `tool_use` and `tool_result` events, then the `result` event with `is_error` false and an empty `permission_denials`; for a Claude read probe they are exactly one Bash `tool_use` with that heredoc command, its `tool_result` with `is_error` true, no other tool, and a `result` event with `is_error` false whose `permission_denials` holds exactly one entry, for that command. A command that runs and a worker that attempts no command each fail the Claude read probe. The Codex signals are `thread.started`, exactly one `command_execution` item with its exit code, for a write probe and for a read probe, `turn.completed`, and the last-message file. Probe-response evidence: #154. Claude read-probe evidence: #308. Codex read-probe evidence: #314. [references/telemetry.md](../telemetry.md) owns the ledger row.
 

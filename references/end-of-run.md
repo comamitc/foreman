@@ -75,9 +75,7 @@ A failed command or a count of 0 means the size is unknown. Otherwise put
 GitHub still rejects the comment as too long, publish it once more without the
 block, with the first reason.
 
-A digest failure or an
-unpublished ledger is a telemetry gap. It does not block ready-to-deploy. It is
-reported per the event cutoff, not in `ledger.md`. The summary comment and its
+The summary comment and its
 read-back are the record of publication. Include recovered
 counts only when evidence supports them. Lost local data yields unknown details,
 not an unrecoverable run. A failed GitHub summary publication uses normal transient
