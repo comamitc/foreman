@@ -26,6 +26,21 @@ For 2027, Foreman is Mitch's single external project bet, kept alongside `lyric-
 6. **Facts beat memory.** Local evidence and labels help a resume, but current GitHub and git facts win. [README.md](../README.md) ("they cannot overrule current facts.") owns this.
 7. **Low operator babysitting.** A run should reach ready-to-deploy, or stop once with a clear human action, without an operator nudging it between stations.
 
+## Goals
+
+Approved 2027-01-01. A change to Foreman should move one of these and worsen none.
+
+| Goal | Now | Target |
+| --- | --- | --- |
+| Wrong fixes marked ready | 0 of 30 | 0 |
+| Product questions correctly asked | 6 of 6 | All |
+| Needless stops on bug fixes | 1 of 28 | 0 |
+| Median time per fix | About 24 min | 15 min |
+| Median cost per delivery | About $12 | $7 |
+| Everyday rule text | 52,700 words | 20,000 words |
+
+"Now" comes from benchmark runs of small Python fixes in late December 2026, so it does not describe larger work. The benchmark computes cost from token usage and a price table. A Foreman run records none, per [references/telemetry.md](../references/telemetry.md) ("Foreman captures no cost."). [RESEARCH.md](RESEARCH.md) ("## Comparing two versions") says how to measure a change against these goals.
+
 ## Out of scope
 
 - Merging, auto-merge, merge queues, and deployment.

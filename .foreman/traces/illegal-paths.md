@@ -16,7 +16,7 @@ Attempted step: project `foreman:ready` on the issue.
 Owner: [references/triage.md](../../references/triage.md) ("Ready is illegal while any branch is unvisited")
 
 ```text
-Ready is illegal while any branch is unvisited. An empty Open questions section
+Ready is illegal while any branch is unvisited or any asked node is unanswered.
 ```
 
 Owner: [references/contract.md](../../references/contract.md) ("## Stage projection")

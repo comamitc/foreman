@@ -95,7 +95,7 @@ All other blocked overlays identify a missing human capability:
 | credential-required | login, key, certificate, secret, authenticated session |
 | purchase-required | payment, paid quota, plan authorization |
 | permission-required | repository, organization, cloud, or service access |
-| product-decision | consequential choice absent from admitted spec |
+| product-decision | consequential choice absent from admitted spec that [triage](triage.md) ("A product question that a later stage raises is a node too") settles as Ask |
 | external-action | dashboard, email, legal/physical/unsupported-system action |
 | authority-required | required approval or action beyond v1 authority |
 | safety-boundary | explicit authority for a production-affecting/destructive step |
