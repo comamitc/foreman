@@ -115,6 +115,7 @@ ALLOW='Bash(make check)'
 COMMON=(--worktree "$T/wt" --launch-file "$LF" --model m1 --effort high)
 ADDS=(--add-dir "$T/res" --add-dir "$T/brief")
 # The tool-call event flags every kind takes; cases that read events use their own file.
+ln -s /dev/null "$T/ev/events.jsonl" || setup "cannot link the shared event log" # one name serves many launches
 EV=(--events "$T/ev/events.jsonl" --delivery 'o/r#1' --station implementing --attempt 1)
 
 fails=0
@@ -1180,7 +1181,7 @@ PC4() { # check accepts both generated probe scripts and rejects each tampered c
   pc4 2 "cap is inside the worktree: $T/wt/pc4cap" || return 1
   mkdir -m 755 "$T/pc/m755" && sed "s|^cap='.*'\$|cap='$T/pc/m755'|" "$T/c/PC4-3.base" >"$T/c/PC4-3.sh"
   pc4 3 "cap is not an owner-only directory: $T/pc/m755" || return 1
-  { sed '/^attempt=/q' "$T/c/PC4-4.base"; printf '%s\n' 'exec "${argv[@]}" <"$lf"'; } >"$T/c/PC4-4.sh"
+  { sed '/^result=/q' "$T/c/PC4-4.base"; printf '%s\n' 'exec "${argv[@]}" <"$lf"'; } >"$T/c/PC4-4.sh"
   pc4 4 "exec line in a claude-write-probe run script" || return 1
   { cat "$T/c/PC4-5.base"; printf '%s\n' 'exec "${argv[@]}" <"$lf"'; } >"$T/c/PC4-5.sh"
   pc4 5 "exec line in a claude-write run script, which captures its run" || return 1
@@ -1406,6 +1407,8 @@ ev_field() { # FIELD LINE: the value of a string or number FIELD in one event li
   printf '%s\n' "$2" | sed -n "s/.*\"$1\":\"\\{0,1\\}\\([^\",}]*\\).*/\\1/p"
 }
 
+ev_calls() { grep -F '"source":"worker"' "$1"; } # FILE: the worker tool-call lines of an events file
+
 # A Claude pair for TS1, TS5, TC3 and TC5.
 printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"git status"}}]}}' \
   '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok","is_error":false}]}}' >"$T/ts/pair.in" \
@@ -1413,7 +1416,7 @@ printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id"
 printf '%s\n' 'sed -n 1p "$TS_IN"' 'sleep 1' 'sed -n 2p "$TS_IN"' >"$T/ts/ts1.run" \
   && printf '%s\n' 'printf "%s\n%s" "$(sed -n 1p "$TS_IN")" "$(sed -n 2p "$TS_IN")"' >"$T/ts/ts5.run" \
   && printf '%s\n' 'cat -- "$TS_IN"' 'r=absent i=0' \
-    'while [ "$i" -lt 100 ]; do if [ -s "$TS_EV" ]; then r=found; break; fi; sleep 0.1; i=$((i + 1)); done' \
+    'while [ "$i" -lt 100 ]; do if grep -q worker.,.tool.: "$TS_EV"; then r=found; break; fi; sleep 0.1; i=$((i + 1)); done' \
     'printf "%s\n" "$r" >"$TS_FOUND"' >"$T/ts/tc5.run" || setup "cannot write the TS stub programs"
 
 TS1() { # each record carries its own arrival time, and the event takes its start and end from the stamped records
@@ -1423,12 +1426,13 @@ TS1() { # each record carries its own arrival time, and the event takes its star
   pc_run bash "$T/ts/TS1.sh" STUB_RUN="$T/ts/ts1.run" TS_IN="$T/ts/pair.in" || { echo "run script exited $?"; return 1; }
   n=$(grep -cE "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z$tab[0-9]+\\.[0-9]{6}$tab" "$s/stream")
   [ "$n" = 2 ] && [ "$(wc -l <"$s/stream")" -eq 2 ] || { echo "stream has $n stamped lines of $(wc -l <"$s/stream")"; return 1; }
-  [ "$(wc -l <"$ev")" -eq 1 ] || { echo "events holds $(wc -l <"$ev") lines, not 1"; return 1; }
+  ev=$(ev_calls "$ev")
+  [ "$(printf '%s\n' "$ev" | grep -c .)" -eq 1 ] || { echo "events does not hold one worker call: $ev"; return 1; }
   l1=$(sed -n 1p "$s/stream" | cut -f1) l2=$(sed -n 2p "$s/stream" | cut -f1)
-  [ "$(ev_field start "$(cat "$ev")")" = "$l1" ] || { echo "start is not the first record's time $l1"; return 1; }
-  [ "$(ev_field end "$(cat "$ev")")" = "$l2" ] && [ "$(ev_field time "$(cat "$ev")")" = "$l2" ] \
+  [ "$(ev_field start "$ev")" = "$l1" ] || { echo "start is not the first record's time $l1"; return 1; }
+  [ "$(ev_field end "$ev")" = "$l2" ] && [ "$(ev_field time "$ev")" = "$l2" ] \
     || { echo "end or time is not the second record's time $l2"; return 1; }
-  d=$(ev_field duration_s "$(cat "$ev")")
+  d=$(ev_field duration_s "$ev")
   awk -v d="$d" 'BEGIN { exit !(d ~ /^[0-9]+\.[0-9]{6}$/ && d >= 1 && d <= 5) }' || { echo "duration_s $d is not within [1, 5]"; return 1; }
 }
 
@@ -1469,7 +1473,7 @@ TS4() { # a stream that cannot be written keeps stdout, the harness status, and 
   diff "$T/exp/TS4.stdout" "$s/stdout" >"$T/log/TS4.diff" || { echo "stdout differs: $(grep '^[<>]' "$T/log/TS4.diff" | head -n 1)"; return 1; }
   grep -qF 'stream=1' "$s/telemetry-error" 2>/dev/null || { echo "telemetry-error does not name stream=1"; return 1; }
   [ ! -e "$s/capture-error" ] || { echo "capture-error was written: $(cat "$s/capture-error")"; return 1; }
-  [ "$(wc -l <"$ev")" -eq 1 ] && grep -qF '"tool":"command_execution","id":"item_1",' "$ev" && grep -qF '"exit":0}' "$ev" \
+  [ "$(ev_calls "$ev" | wc -l)" -eq 1 ] && ev_calls "$ev" | grep -qF '"tool":"command_execution","id":"item_1",' && ev_calls "$ev" | grep -qF '"exit":0}' \
     || { echo "events lacks the item_1 pair: $(head -c 300 "$ev")"; return 1; }
 }
 TS5() { # a final record with no newline is kept once, ends in one newline in stdout, and completes its pair
@@ -1479,7 +1483,7 @@ TS5() { # a final record with no newline is kept once, ends in one newline in st
   diff "$T/ts/pair.in" "$s/stdout" >"$T/log/TS5.diff" || { echo "stdout differs: $(grep '^[<>]' "$T/log/TS5.diff" | head -n 1)"; return 1; }
   [ "$(wc -l <"$s/stream")" -eq 2 ] && [ "$(tail -n 1 "$s/stream" | cut -f3-)" = "$(sed -n 2p "$T/ts/pair.in")" ] \
     || { echo "the stream's last line is not the final record"; return 1; }
-  [ "$(wc -l <"$ev")" -eq 1 ] && grep -qF '"tool":"Bash","id":"t1",' "$ev" || { echo "events lacks the t1 pair"; return 1; }
+  [ "$(ev_calls "$ev" | wc -l)" -eq 1 ] && ev_calls "$ev" | grep -qF '"tool":"Bash","id":"t1",' || { echo "events lacks the t1 pair"; return 1; }
 }
 
 # TC1, TC2, TC4: the tool-call program of a generated run script on fixed stamped input.
@@ -1835,10 +1839,311 @@ RC5() { # the check inherits the caller's signal settings; a missing or multi-li
   [ "$rc" -eq 2 ] && [ ! -e "$T/rc/ran" ] && [ ! -e "$T/rc/RC5b/events.jsonl" ] || { echo "a two-line command exited $rc or left a trace"; return 1; }
 }
 
+# ---- #424: a run script records its own worker; event writes one line; ledger rebuilds the table (WE1-WE3, EV1-EV6, LG1-LG8) ----
+we_line() { grep -F "\"kind\":\"$2\"" "$1" | grep -vF '"source":"worker"'; } # FILE KIND
+WE1() { # the run script records the start before the worker runs, then the end, with what it launched
+  local ev=$T/ts/WE1.ev/events.jsonl s=$T/ts/WE1.cap a b c st en
+  ts_build WE1 codex-read --model 'm"1' --effort low || return 1
+  printf 'par' >"$ev"
+  pc_run bash "$T/ts/WE1.sh" STUB_RUN="$T/ts/we1.run" TS_EV="$ev" TS_FOUND="$T/ts/WE1.found" STUB_RC=4
+  [ $? -eq 4 ] && [ "$(cat "$T/ts/WE1.found")" = 1 ] || { echo "wrong status, or no worker-start while the worker ran"; return 1; }
+  [ "$(head -n 1 "$ev")" = par ] && [ "$(wc -l <"$ev")" -eq 4 ] || { echo "events: $(cat "$ev")"; return 1; }
+  a=$(we_line "$ev" worker-start) b=$(we_line "$ev" worker-end) c=$(we_line "$ev" tool-call)
+  st=$(ev_field process_start "$a") en=$(ev_field process_exit "$b")
+  local who='"delivery":"o/r#1","station":"implementing","attempt":"1"' what='"harness":"codex","model":"m\"1","effort":"low","capture":"'$s'"'
+  [ "$a" = "{\"time\":\"$st\",\"kind\":\"worker-start\",$who,$what,\"process_start\":\"$st\",\"brief\":\"$LF\"}" ] || { echo "worker-start: $a"; return 1; }
+  [ "$b" = "{\"time\":\"$en\",\"kind\":\"worker-end\",$who,$what,\"process_start\":\"$st\",\"process_exit\":\"$en\",\"exit\":4,\"result\":\"$T/ts/res/result.md\"}" ] || { echo "worker-end: $b"; return 1; }
+  [ "$(printf '%s' "$c" | sed 's/"duration_s":[1-3]\.[0-9]\{6\},/D,/')" = "{\"time\":\"$en\",\"kind\":\"tool-call\",$who,\"source\":\"coordinator\",\"tool\":\"worker\",\"command\":\"codex\",\"start\":\"$st\",\"end\":\"$en\",D,\"exit\":4}" ] || { echo "tool-call: $c"; return 1; }
+  echo keep >"$s/stdout"
+  pc_run bash "$T/ts/WE1.sh" STUB_RUN="$T/ts/we1.run" TS_EV="$ev" TS_FOUND="$T/ts/WE1.found"
+  [ $? -eq 70 ] && [ "$(wc -l <"$ev")" -eq 4 ] && [ "$(cat "$s/stdout")" = keep ] || { echo "a second run of the same script started a worker"; return 1; }
+}
+printf '%s\n' 'grep -c worker-start "$TS_EV" >"$TS_FOUND"' 'sleep 1' >"$T/ts/we1.run" || setup "cannot write the WE1 stub"
+WE3() { # a Claude worker: its effort and the given result; a capture failure still ends the worker
+  local ev=$T/ts/WE3.ev/events.jsonl s=$T/ts/WE3.cap
+  ts_build WE3 claude-read --effort high --result "$T/ts/res/p.md" || return 1
+  (cd "$T/r" && env -i PATH="$T/fbin:$T/pbin:$PATH" HOME="$HOME" STUB_STREAM="$T/ts/pair.in" STUB_AWK_FAIL=2 bash -c '"$1"' _ "$T/ts/WE3.sh") >/dev/null 2>&1
+  [ $? -eq 70 ] && [ -e "$s/capture-error" ] || { echo "not a capture failure"; return 1; }
+  case $(we_line "$ev" worker-end) in *'"harness":"claude","model":"unknown","effort":"high","capture":"'*'"exit":70,"result":"'"$T/ts/res/p.md"'"}') ;; *) cat "$ev"; return 1 ;; esac
+  ts_build WE3b claude-write --host-source "$T/home/nogrant.md" || return 1
+  grep -qxF "result='unknown'" "$T/ts/WE3b.sh" || { echo "no unknown result line"; return 1; }
+  sed "s|^result=.*|result='r.md'|" "$T/ts/WE3b.sh" >"$T/ts/WE3c.sh"
+  ! bash "$LAUNCH_SH" check "$T/ts/WE3c.sh" 2>"$T/log/WE3c" && grep -qF 'result is not an absolute path or unknown' "$T/log/WE3c" || { echo "a relative result passed the check"; return 1; }
+  ts_build WE3d codex-read && sed "s|^result=.*|result='/other'|" "$T/ts/WE3d.sh" >"$T/ts/WE3e.sh"
+  ! bash "$LAUNCH_SH" check "$T/ts/WE3e.sh" --worktree "$T/wt" 2>"$T/log/WE3e" && grep -qF 'result is not the --output-last-message file' "$T/log/WE3e" || { echo "another codex result passed the check"; return 1; }
+}
+WE2() { # events that cannot be written change nothing but telemetry-error
+  local s=$T/ts/WE2.cap
+  ts_build WE2 claude-read || return 1
+  mkdir "$T/ts/WE2.ev/events.jsonl" || return 1
+  pc_run bash "$T/ts/WE2.sh" STUB_STREAM="$T/ts/pair.in" STUB_RC=3
+  [ $? -eq 3 ] && cmp -s "$T/ts/pair.in" "$s/stdout" || { echo "status or stdout changed"; return 1; }
+  grep -qF 'event-append=worker-start worker-end tool-call' "$s/telemetry-error" || { echo "telemetry-error: $(cat "$s/telemetry-error" 2>&1)"; return 1; }
+}
+
+mkdir -p "$T/ev4" || setup "cannot create the event directory"
+EVF=$T/ev4/events.jsonl
+ev_run() { bash "$LAUNCH_SH" event --events "$EVF" --delivery 'o/r#1' --station "$1" --attempt "$2" --kind "$3" "${@:4}" 2>"$T/log/ev.err"; }
+ev_last() { tail -n 1 "$EVF" | sed 's/^{"time":"[^"]*",//'; }
+ev_is() { [ "$(ev_last)" = "$1" ] || { echo "got: $(ev_last)"; return 1; }; }
+EV1() { # every kind gives its fields; values are escaped; labels are a list; an unfinished line stays apart
+  local w='"delivery":"o/r#1","station":"review","attempt":"r1 · 1"' k n=0
+  rm -f "$EVF"; printf '{"par' >"$EVF"
+  printf 'a "q" \\ `x` $(y)\n\tz\n\n' >"$T/ev4/v"
+  ev_run review 'r1 · 1' telemetry-gap --time 2026-01-02T03:04:05Z what='w=1' --file error="$T/ev4/v" || { cat "$T/log/ev.err"; return 1; }
+  [ "$(head -n 1 "$EVF")" = '{"par' ] && [ "$(tail -n 1 "$EVF")" = '{"time":"2026-01-02T03:04:05Z","kind":"telemetry-gap",'"$w"',"what":"w=1","error":"a \"q\" \\ `x` $(y)\n\tz"}' ] || { echo "got: $(cat "$EVF")"; return 1; }
+  printf '\033[31mFAIL\377\376\000 é' >"$T/ev4/v"
+  ev_run review 'r1 · 1' station-end --file outcome="$T/ev4/v" && ev_is '"kind":"station-end",'"$w"',"outcome":"\u001b[31mFAIL é"}' || return 1
+  ev_run review 'r1 · 1' label-change before= after='foreman:review, x' && ev_is '"kind":"label-change",'"$w"',"before":[],"after":["foreman:review","x"]}' || return 1
+  ev_run review 'r1 · 1' check command='t "a"' head=abc start=2026-02-28T23:59:59.5Z end=2026-03-01T00:00:01Z exit=0 source=worker \
+    && ev_is '"kind":"check",'"$w"',"command":"t \"a\"","head":"abc","start":"2026-02-28T23:59:59.5Z","end":"2026-03-01T00:00:01Z","exit":0,"source":"worker","duration_s":1.500000}' || return 1
+  ev_run review 'r1 · 1' tool-call tool=wait command=CI start=unknown end=2026-03-01T00:00:01Z outcome=settled \
+    && ev_is '"kind":"tool-call",'"$w"',"tool":"wait","command":"CI","start":"unknown","end":"2026-03-01T00:00:01Z","outcome":"settled","duration_s":"unknown","source":"coordinator"}' || return 1
+  while read -r k; do
+    n=$((n + 1))
+    eval "ev_run review — $k" || { echo "$k: $(cat "$T/log/ev.err")"; return 1; }
+    case $(ev_last) in "\"kind\":\"${k%% *}\",\"delivery\":\"o/r#1\",\"station\":\"review\",\"attempt\":\"—\""*'}') ;; *) echo "got: $(ev_last)"; return 1 ;; esac
+  done <<'EOF'
+run-start spec_revision=r budget_start=2026-01-01T00:00:00Z
+run-resume spec_revision=r budget_start=unknown
+station-start
+station-end outcome=o
+worker-start harness=omp model=m process_start=unknown brief=/b
+worker-end harness=omp model=m process_start=unknown process_exit=unknown exit=unknown result=/r tokens=5 usage='a=5'
+finding-census verdict=approve round=plan blocking=0 advisory=2 head=h
+recovery failure=f hypothesis=h next=n
+blocker reason=r condition=c
+unblock reason=r condition=c
+run-end outcome=o
+question round=1 number=2 text=t blocker_url=none
+question-delivery round=1 number=2 outcome=presented evidence=e
+artifact type=branch ref=foreman/1
+EOF
+  [ "$n" = 14 ] && [ "$(find "$EVF" -perm 600 -o -perm 644)" ] || { echo "ran $n kinds"; return 1; }
+}
+EV2() { # a wrong event is refused by name and writes nothing
+  local n=0 want k rc
+  rm -f "$EVF"
+  while IFS='|' read -r want k; do
+    n=$((n + 1))
+    eval "bash \"\$LAUNCH_SH\" event --events \"\$EVF\" --delivery o/r#1 $k" 2>"$T/log/ev.err"; rc=$?
+    [ "$rc" -eq 2 ] && grep -qF -- "$want" "$T/log/ev.err" && [ ! -e "$EVF" ] || { echo "$k: exit $rc, $(cat "$T/log/ev.err")"; return 1; }
+  done <<'EOF'
+unknown --kind|--station review --attempt 1 --kind foo
+not a stage name|--station coding --attempt 1 --kind station-start
+not an Attempt cell|--station review --attempt 'round 1' --kind station-start
+not an Attempt cell|--station review --attempt 0 --kind station-start
+has no field: colour|--station review --attempt 1 --kind station-end outcome=o colour=red
+has no field: duration_s|--station review --attempt 1 --kind check command=c head=h start=unknown end=unknown exit=0 source=worker duration_s=1
+needs: head exit|--station review --attempt 1 --kind check command=c start=unknown end=unknown source=worker
+given twice|--station review --attempt 1 --kind station-end outcome=o outcome=p
+is empty|--station review --attempt 1 --kind station-end outcome=
+exit must be an integer|--station review --attempt 1 --kind check command=c head=h start=unknown end=unknown exit=ok source=worker
+start must be|--station review --attempt 1 --kind check command=c head=h start=12:00 end=unknown exit=0 source=worker
+end is before start|--station review --attempt 1 --kind check command=c head=h start=2026-01-02T00:00:00Z end=2026-01-01T00:00:00Z exit=0 source=worker
+source must be one of|--station review --attempt 1 --kind answer round=1 number=1 answer_url=u source=mail
+outcome must be one of|--station review --attempt 1 --kind question-delivery round=1 number=1 outcome=ok evidence=e
+exit or outcome, not both|--station review --attempt 1 --kind tool-call tool=wait command=c start=unknown end=unknown exit=0 outcome=settled
+needs: exit or outcome|--station review --attempt 1 --kind tool-call tool=wait command=c start=unknown end=unknown
+round must be|--station review --attempt 1 --kind question round=plan number=1 text=t blocker_url=u
+tool must be one of|--station review --attempt 1 --kind tool-call tool=shell command=c start=unknown end=unknown exit=0
+not a field name|--station review --attempt 1 --kind check command=c 'head start'=h end=unknown exit=0 source=worker
+--time must be|--station review --attempt 1 --time 2026-13-01T00:00:00Z --kind station-start
+EOF
+  [ "$n" = 20 ] || { echo "ran $n refusals"; return 1; }
+}
+EV3() { # a repeated answer is not written again; a new URL or number is; a hand-spaced line counts
+  rm -f "$EVF"; printf '%s\n' '{"kind": "answer", "answer_url": "u1", "number": 1, "round": 1}' >"$EVF"
+  ev_run triage 1 answer round=1 number=1 answer_url=u1 source=comment >/dev/null && [ "$(wc -l <"$EVF")" -eq 1 ] || { echo "a repeat was written"; return 1; }
+  ev_run triage 1 answer round=1 number=11 answer_url=u1 source=comment && ev_run triage 1 answer round=1 number=1 answer_url=u2 source=relay && [ "$(wc -l <"$EVF")" -eq 3 ] || { echo "a new answer was dropped"; return 1; }
+  ev_run triage 1 answer round=1 number=1 answer_url=u2 source=relay >/dev/null && [ "$(wc -l <"$EVF")" -eq 3 ] || { echo "its own repeat was written"; return 1; }
+}
+EV4() { # a worker check takes its times from the one matching call of the capture; none or two give unknown
+  local c=$T/ev4/cap w
+  mkdir -p "$c" && rm -f "$EVF"
+  ct_use() { printf '2026-01-01T00:00:0%s.000000Z\t1\t{"type":"assistant","message":{"content":[{"type":"tool_use","id":"%s","name":"Bash","input":{"command":"%s"}}]}}\n' "$1" "$2" "$3"; }
+  ct_res() { printf '2026-01-01T00:00:0%s.500000Z\t1\t{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"%s","content":"x"}]}}\n' "$1" "$2"; }
+  { ct_use 1 a 'make \"t\"'; ct_res 2 a; ct_use 3 b 'make u > /l1 2>&1'; ct_res 4 b; ct_use 5 c 'make u > /l2 2>&1'; ct_res 6 c; ct_use 7 d 'make open'; ct_use 7 e 'make t2 > /l; rm x 2>&1'; ct_res 8 e
+    printf '%s\n' $'2026-01-01T00:00:08.000000Z\t1\t{"type":"item.started","item":{"id":"i","command":"cx"}}' $'2026-01-01T00:00:09.000000Z\t1\t{"type":"item.completed","item":{"id":"i","command":"cx"}}' \
+      $'2026-01-01T00:00:08.000000Z\t1\t{"type":"item.started","item":{"id":"j","command":"/usr/bin/zsh -lc \'make w\'"}}' $'2026-01-01T00:00:09.000000Z\t1\t{"type":"item.completed","item":{"id":"j"}}' \
+      '2026-01-01T00:00:05.000000Z	1	{"type":"item.started","item":{"id":"q","command":"/usr/bin/zsh -lc \"npm t -g \\\"a b\\\"\""}}' '2026-01-01T00:00:08.000000Z	1	{"type":"item.completed","item":{"id":"q"}}'; } >"$c/stream"
+  while IFS='|' read -r w k; do
+    eval "ev_run implementing 1 check --capture '$c' head=h exit=0 source=worker $k" || { cat "$T/log/ev.err"; return 1; }
+    case $(ev_last) in *"$w}") ;; *) echo "$k: $(ev_last)"; return 1 ;; esac
+  done <<'EOF'
+"start":"2026-01-01T00:00:01.000000Z","end":"2026-01-01T00:00:02.500000Z","duration_s":1.500000|command='make "t"'
+"start":"unknown","end":"unknown","duration_s":"unknown"|command='make u'
+"start":"2026-01-01T00:00:05.000000Z","end":"2026-01-01T00:00:06.500000Z","duration_s":1.500000|command='make u' --log /l2
+"start":"unknown","end":"unknown","duration_s":"unknown"|command='make'
+"start":"unknown","end":"unknown","duration_s":"unknown"|command='make open'
+"start":"unknown","end":"unknown","duration_s":"unknown"|command='make t2'
+"start":"2026-01-01T00:00:08.000000Z","end":"2026-01-01T00:00:09.000000Z","duration_s":1.000000|command=cx
+"start":"2026-01-01T00:00:08.000000Z","end":"2026-01-01T00:00:09.000000Z","duration_s":1.000000|command='make w'
+"start":"2026-01-01T00:00:05.000000Z","end":"2026-01-01T00:00:08.000000Z","duration_s":3.000000|command='npm t -g "a b"'
+EOF
+}
+EV6() { # an attempt name is used once, by event and by write; another station or number is free
+  local -a a
+  rm -f "$EVF"
+  for a in 'station-start' "station-end outcome=o" 'worker-start harness=omp model=m process_start=unknown brief=/b' 'worker-end harness=omp model=m process_start=unknown process_exit=unknown exit=0 result=/r'; do
+    eval "ev_run planning 1 $a" || { cat "$T/log/ev.err"; return 1; }
+    eval "ev_run planning 1 $a"; [ $? -eq 2 ] && grep -qF 'use the next number' "$T/log/ev.err" || { echo "$a was recorded twice"; return 1; }
+    eval "ev_run planning 2 $a && ev_run review 1 $a" || { cat "$T/log/ev.err"; return 1; }
+  done
+  a='tool=wait command=CI start=unknown end=unknown outcome=settled'
+  eval "ev_run pre-merge 'CI wait 1' tool-call $a" || return 1
+  eval "ev_run pre-merge 'CI wait 1' tool-call $a"; [ $? -eq 2 ] || { echo "CI wait 1 was recorded twice"; return 1; }
+  eval "ev_run pre-merge 1 tool-call $a && ev_run pre-merge 1 tool-call $a" || { echo "a second silent-check wait was refused"; return 1; }
+  a=(write --kind claude-read --worktree "$T/wt" --launch-file "$LF" --capture "$T/ev4/wcap" --events "$EVF" --delivery 'o/r#1' --out "$T/ev4/w.sh")
+  bash "$LAUNCH_SH" "${a[@]}" --station planning --attempt 1 2>"$T/log/ev.err"; [ $? -eq 2 ] && grep -qF 'use the next number' "$T/log/ev.err" && [ ! -e "$T/ev4/w.sh" ] || { echo "write reused planning 1"; return 1; }
+  bash "$LAUNCH_SH" "${a[@]}" --station planning --attempt 'vote one' 2>/dev/null; [ $? -eq 2 ] || { echo "write took a malformed attempt"; return 1; }
+  bash "$LAUNCH_SH" "${a[@]}" --station planned --attempt 3 2>/dev/null; [ $? -eq 2 ] || { echo "write took an unknown station"; return 1; }
+  bash "$LAUNCH_SH" "${a[@]}" --station planning --attempt 3 || { echo "write refused planning 3"; return 1; }
+}
+EV5() { # an append that fails is reported and exits 1
+  local EVF=$T/ev4/no/events.jsonl
+  ev_run review 1 station-start; [ $? -eq 1 ] && grep -qF 'telemetry failed' "$T/log/ev.err" || { echo "not reported: $(cat "$T/log/ev.err")"; return 1; }
+}
+
+LG7() { # what the ledger holds outlives a lost capture and an omitted version; an empty log gives unknown totals
+  lg_full >"$LGE"; rm -f "$LGL"; lg || return 1
+  sed "s|$T/lg/|$T/lg/gone/|g; s/\"effort\":\"high\",//" "$LGE" >"$T/lg/e2" && mv "$T/lg/e2" "$LGE"
+  bash "$LAUNCH_SH" ledger --events "$LGE" --ledger "$LGL" || return 1
+  diff "$T/exp/lg" "$LGL" || return 1
+  bash "$LAUNCH_SH" ledger --events "$LGE" --ledger "$LGL" --version 'claude=2.1.358 (Claude Code)' --version 'codex=codex-cli 0.166.0' || return 1
+  grep -qF ': claude 2.1.358 claude-x-1 high;' "$LGL" && grep -qF ': codex 0.166.0 gpt-1 high; input' "$LGL" || { cat "$LGL"; return 1; }
+  : >"$LGE"; rm -f "$LGL"; lg && grep -qxF '| **Total** | — | unknown | unknown | unknown | unknown | — | unknown |' "$LGL" || { cat "$LGL"; return 1; }
+}
+LG9() { # a reported model of a prose worker is shown in place of the requested one; an effort the ledger holds outlives unknown
+  le 2027-01-01T01:01:00Z fix 1 worker-end "$(lw omp want '' 2027-01-01T01:00:00Z 2027-01-01T01:01:00Z 0),\"reported_model\":\"got\"" >"$LGE"
+  rm -f "$LGL"; lg && grep -qF '| omp got |' "$LGL" && grep -qF 'omp unknown got high;' "$LGL" || { cat "$LGL"; return 1; }
+  sed 's/"effort":"high"/"effort":"unknown"/' "$LGE" >"$T/lg/e2" && mv "$T/lg/e2" "$LGE"
+  printf '### Operator notes\n- fix 1: looks slow to me; see log\n' >>"$LGL"
+  lg && grep -qF 'omp unknown got high;' "$LGL" && grep -qxF -- '- fix 1: looks slow to me; see log' "$LGL" || { cat "$LGL"; return 1; }
+}
+LG8() { # a worker-end written by hand keeps the capture and effort its worker-start gave
+  { le 2027-01-01T01:00:00Z planning 1 worker-start '"harness":"claude","model":"m","effort":"high","capture":"'"$T/lg/c1"'","process_start":"2027-01-01T01:00:00Z"'
+    le 2027-01-01T01:01:00Z planning 1 worker-end '"harness":"claude","model":"unknown","process_start":"2027-01-01T01:00:00Z","process_exit":"2027-01-01T01:01:00Z","exit":124,"result":"unknown"'; } >"$LGE"
+  rm -f "$LGL"; lg && grep -qF '| claude x-1 | 3,250 |' "$LGL" && grep -qF -- '- planning 1: claude 1.2 claude-x-1 high; exit=124 error=unknown; input_tokens=10' "$LGL" || { cat "$LGL"; return 1; }
+}
+mkdir -p "$T/lg/c1" "$T/lg/x1" "$T/lg/bad" || setup "cannot create the ledger directories"
+LGE=$T/lg/events.jsonl LGL=$T/lg/ledger.md
+lg() { bash "$LAUNCH_SH" ledger --events "$LGE" --ledger "$LGL" --version claude=1.2 2>"$T/log/lg.err"; }
+le() { local t=$1 s=$2 a=$3 k=$4; shift 4; printf '{"time":"%s","kind":"%s","delivery":"o/r#1","station":"%s","attempt":"%s"%s}\n' "$t" "$k" "$s" "$a" "${1:+,$1}"; }
+lw() { printf '"harness":"%s","model":"%s","effort":"high","capture":"%s","process_start":"%s","process_exit":"%s","exit":%s,"result":"r"' "$@"; }
+{
+  printf '%s\n' '{"type":"system","subtype":"init","model":"claude-x-1"}' '{"type":"assistant","message":"\"type\":\"result\""}' '{"type":"result","num_turns":3,"usage":{"input_tokens":10,"cache_creation_input_tokens":200,"cache_read_input_tokens":3000,"output_tokens":40,"nested":{"input_tokens":9}}}' >"$T/lg/c1/stdout"
+  printf '%s\n' '{"type":"turn.completed","usage":{"input_tokens":1000000,"cached_input_tokens":900,"output_tokens":7,"reasoning_output_tokens":3}}' >"$T/lg/x1/stdout"
+  : >"$T/lg/bad/stdout"; printf 'boom; at %s/x\n\n' "$HOME" >"$T/lg/bad/stderr"
+} || setup "cannot write the ledger captures"
+N1=2026-12-31T23
+lg_full() { # one delivery across midnight and the year, with every row kind
+  le $N1:50:00Z triage — run-start '"spec_revision":"r","budget_start":"x"'
+  le 2027-01-01T01:02:00Z pre-merge 1 station-start # file order is not time order
+  le $N1:50:00Z triage 1 station-start; le $N1:52:05Z triage 1 station-end '"outcome":"o"'
+  le $N1:53:00Z ready 1 station-start
+  le $N1:53:20Z ready 'probe read' worker-end "$(lw codex gpt-1 "$T/lg/bad" $N1:53:10.900000Z $N1:53:20.100000Z 1)"
+  le $N1:53:30Z ready 'probe read' recovery '"failure":"boom; at x","hypothesis":"h","next":"n"'
+  le $N1:54:00Z ready 1 station-end '"outcome":"o"'
+  le 2027-01-01T01:00:00Z planning 1 station-end '"outcome":"o"'
+  le $N1:55:00Z planning 1 station-start
+  le 2027-01-01T00:58:26Z planning 1 worker-end "$(lw claude opus "$T/lg/c1" $N1:57:00Z 2027-01-01T00:58:26Z 0)"
+  le 2027-01-01T01:01:00Z review 'r1 \u00b7 1 \u00b7 vote 1' worker-end "$(lw codex gpt-1 "$T/lg/x1" 2027-01-01T01:01:00Z 2027-01-01T01:01:45Z 0)"
+  le 2027-01-01T01:04:00Z pre-merge 'CI wait 1' tool-call '"source":"coordinator","tool":"wait","start":"2027-01-01T01:03:00Z","end":"2027-01-01T01:04:00Z"'
+  le 2027-01-01T01:06:00Z pre-merge 'repair 1' worker-end "$(lw omp m '' 2027-01-01T01:05:00Z 2027-01-01T01:06:00Z 0),\"tokens\":5,\"usage\":\"all=5\""
+  le 2027-01-01T01:08:00Z pre-merge 1 label-change '"before":["foreman:pre-merge"],"after":["PR foreman:ready-to-deploy","x"]'
+  le 2027-01-01T01:09:00Z pre-merge 1 station-end '"outcome":"o"'
+}
+cat >"$T/exp/lg" <<'EOF' || setup "cannot write the expected ledger"
+## Attempts
+
+| Stage | Attempt | Start | End | Worker | Coord | Harness | Tokens |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| triage | 1 | 23:50:00 | 23:52:05 | — | 2m05s | coordinator | — |
+| ready | 1 | 23:53:00 | 23:54:00 | — | 1m00s | coordinator | — |
+| ready | probe read fail | 23:53:10 | 23:53:20 | 10s | not timed | codex gpt-1 | unknown |
+| planning | 1 | 23:55:00 | 2027-01-01 01:00:00 | 1h01m26s | 3m34s | claude x-1 | 3,250 |
+| review | r1 · 1 · vote 1 | 01:01:00 | 01:01:45 | 45s | not timed | codex gpt-1 | 1,000,007 |
+| pre-merge | 1 | 01:02:00 | 01:09:00 | — | 5m00s | coordinator | — |
+| pre-merge | CI wait 1 | 01:03:00 | 01:04:00 | — | 1m00s | coordinator | — |
+| pre-merge | repair 1 | 01:05:00 | 01:06:00 | 1m00s | not timed | omp m | 5 |
+| **Total** | — | 2026-12-31 23:52:05 | 2027-01-01 01:08:00 | 1h03m21s | 12m39s | — | unknown |
+
+Date 2026-12-31 UTC · End-to-end 1h15m55s
+
+- triage 1: coordinator
+- ready 1: coordinator
+- ready probe read fail: codex unknown gpt-1 high; exit=1 error=boom, at x; usage=unknown
+- planning 1: claude 1.2 claude-x-1 high; input_tokens=10 cache_creation_input_tokens=200 cache_read_input_tokens=3000 output_tokens=40 num_turns=3
+- review r1 · 1 · vote 1: codex unknown gpt-1 high; input_tokens=1000000 cached_input_tokens=900 output_tokens=7 reasoning_output_tokens=3
+- pre-merge 1: coordinator
+- pre-merge CI wait 1: coordinator
+- pre-merge repair 1: omp unknown m high; all=5
+EOF
+LG1() { # the whole section: rows, order, dates, walls, tokens, totals, notes; a second write is the same
+  rm -f "$LGL"; lg_full >"$LGE"; lg || { cat "$T/log/lg.err"; return 1; }
+  diff "$T/exp/lg" "$LGL" >"$T/log/LG1.diff" || { cat "$T/log/LG1.diff"; return 1; }
+  lg && cmp -s "$T/exp/lg" "$LGL" && [ "$(mode "$LGL")" = -rw------- ] && [ "$(ls -A "$T/lg" | grep -c '^\.ledger')" = 0 ] || { echo "a second write differs"; return 1; }
+}
+LG2() { # text around the section stays byte for byte
+  lg_full >"$LGE"
+  printf '# L\n\n- a\\b & c\n\n## Attempts\n\n| Stage | Attempt | Start | End | Worker | Coord | Harness | Tokens |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| triage | 1 | x | x | x | x | x | x |\n\nDate x UTC · End-to-end x\n\n- triage 1: coordinator\n\n## Policy rows\n\n- p  \n\n\n## Notes\n- end\n' >"$LGL"
+  lg || { cat "$T/log/lg.err"; return 1; }
+  { printf '# L\n\n- a\\b & c\n\n'; cat "$T/exp/lg"; printf '\n## Policy rows\n\n- p  \n\n\n## Notes\n- end\n'; } | diff - "$LGL" || return 1
+  cp "$T/exp/lg" "$LGL"; printf 'Delivery: q presented\n- unlocked t: ran\n# P\n### R\n' >>"$LGL" # added right after the notes
+  lg && { cat "$T/exp/lg"; printf '\nDelivery: q presented\n- unlocked t: ran\n# P\n### R\n'; } | diff - "$LGL" || return 1
+  lg && [ "$(tail -n 5 "$LGL")" = $'\nDelivery: q presented\n- unlocked t: ran\n# P\n### R' ] || { echo "a third write differs"; return 1; }
+  # a note of the coordinator that starts like a generated one, and a table under a lower heading
+  cp "$T/exp/lg" "$LGL"; printf -- '- ready 1: approved by operator; proceed\n### Checks\n| Check | Exit |\n| a | 0 |\n' >>"$LGL"
+  lg && [ "$(tail -n 4 "$LGL")" = $'- ready 1: approved by operator; proceed\n### Checks\n| Check | Exit |\n| a | 0 |' ] || { echo "a note or a table was lost: $(cat "$T/log/lg.err")"; return 1; }
+  printf '# L\n- x\n' >"$LGL"; lg && { printf '# L\n- x\n\n'; cat "$T/exp/lg"; } | diff - "$LGL"
+}
+lg_kept() { cp "$LGL" "$T/lg/before"; lg; [ $? -eq 1 ] && cmp -s "$T/lg/before" "$LGL" && grep -qF "$1" "$T/log/lg.err" || { echo "changed or not named: $(cat "$T/log/lg.err")"; return 1; }; }
+LG3() { # an attempt the event log lost, and a table outside the section, stop the write
+  cp "$T/exp/lg" "$LGL"; lg_full | grep -v '"planning"' >"$LGE"; lg_kept 'planning | 1' || return 1
+  grep -v '^## Attempts' "$T/exp/lg" >"$LGL"; lg_full >"$LGE"; lg_kept 'not under a ## Attempts'
+}
+LG4() { # a worker with no end is unknown, and so is each total that sums it; an open run ends at the last End
+  { le 2026-01-01T00:00:00Z triage 2 station-end '"outcome":"admitted"'; le 2025-12-31T23:59:00Z triage 1 station-end '"outcome":"blocked"'
+    le 2026-01-01T00:00:00Z ready 1 station-start; le 2026-01-01T00:02:30Z triage 3 station-end '"outcome":"late"'
+    le 2026-01-01T00:00:00Z planning 1 station-start
+    le 2026-01-01T00:00:10Z planning 1 worker-start '"harness":"claude","model":"unknown","process_start":"2026-01-01T00:00:10Z"'
+    le 2026-01-01T00:01:00Z planning 1 station-end '"outcome":"o"'
+    le 2026-01-01T00:02:00Z plan-review 1 station-start; echo '{"broken":'; } >"$LGE"
+  rm -f "$LGL"; lg || return 1
+  grep -qxF '| planning | 1 | 00:00:00 | 00:01:00 | unknown | unknown | claude unknown | unknown |' "$LGL" && grep -qxF '| plan-review | 1 | 00:02:00 | unknown | — | not timed | coordinator | — |' "$LGL" \
+    && grep -qxF '| **Total** | — | 00:00:00 | 00:02:30 | unknown | unknown | — | unknown |' "$LGL" && grep -qxF 'Date 2025-12-31 UTC · End-to-end 2m30s' "$LGL" || { cat "$LGL"; return 1; }
+  grep -qF 'malformed event line 9' "$T/log/lg.err" || { echo "the malformed line was not named"; return 1; }
+}
+LG5() { # work after the ready label reopens the run; a review-exhausted blocker ends it; no triage end is unknown
+  { lg_full; le 2027-01-01T02:00:00Z fix 1 station-start; le 2027-01-01T02:10:00Z fix 1 station-end '"outcome":"o"'; } >"$LGE"
+  rm -f "$LGL"; lg && grep -qF 'End-to-end 2h17m55s' "$LGL" || { echo "a stale ready label ended the run"; return 1; }
+  le 2027-01-01T02:11:00Z review 'r3 · 1' blocker '"reason":"review-exhausted: r","condition":"c"' >>"$LGE"
+  lg && grep -qF 'End-to-end 2h18m55s' "$LGL" || { echo "the exhaustion decision did not end the run"; return 1; }
+  { lg_full; le 2027-01-01T01:30:00Z pre-merge 1 label-change '"before":["foreman:ready-to-deploy"],"after":["foreman:ready-to-deploy","foreman:risk-low"]'; } >"$LGE"
+  rm -f "$LGL"; lg && grep -qF 'End-to-end 1h15m55s' "$LGL" || { echo "a label added after ready moved the end"; return 1; }
+  { lg_full; le 2027-01-01T02:00:00Z fix 1 station-start; le 2027-01-01T02:10:00Z fix 1 station-end '"outcome":"o"'
+    le 2027-01-01T02:11:00Z fix 1 label-change '"before":["foreman:ready-to-deploy"],"after":["foreman:ready-to-deploy","foreman:risk-low"]'; } >"$LGE"
+  rm -f "$LGL"; lg && grep -qF 'End-to-end 2h17m55s' "$LGL" || { echo "a label added to reopened work ended it"; return 1; }
+  lg_full | sed 's/PR foreman:ready-to-deploy/foreman:ready-to-deploy-later/' >"$LGE"
+  rm -f "$LGL"; lg && grep -qF 'End-to-end 1h16m55s' "$LGL" || { echo "another label ended the run"; return 1; }
+  le 2027-01-01T00:00:00Z fix 1 station-start >"$LGE"; rm -f "$LGL"
+  lg && grep -qF 'End-to-end unknown' "$LGL" && grep -qF '| **Total** | — | unknown | unknown |' "$LGL" || { cat "$LGL"; return 1; }
+}
+LG6() { # a repair with no end makes the pre-merge Coord unknown; two results give unknown tokens; a bad path is refused
+  { le 2027-01-01T01:00:00Z pre-merge 1 station-start; le 2027-01-01T01:01:00Z pre-merge 'repair 1' worker-start '"harness":"codex","model":"m","process_start":"2027-01-01T01:01:00Z"'
+    le 2027-01-01T01:09:00Z pre-merge 1 station-end '"outcome":"o"'
+    le 2027-01-01T01:10:00Z fix 1 worker-end "$(lw codex m "$T/lg/two" 2027-01-01T01:10:00Z 2027-01-01T01:11:00Z 0)"; } >"$LGE"
+  mkdir -p "$T/lg/two"; cat "$T/lg/x1/stdout" "$T/lg/x1/stdout" >"$T/lg/two/stdout"
+  rm -f "$LGL"; lg && grep -qxF '| pre-merge | 1 | 01:00:00 | 01:09:00 | — | unknown | coordinator | — |' "$LGL" && grep -qxF '| fix | 1 | 01:10:00 | 01:11:00 | 1m00s | not timed | codex m | unknown |' "$LGL" || { cat "$LGL"; return 1; }
+  ln -sf "$LGL" "$T/lg/link"; bash "$LAUNCH_SH" ledger --events "$LGE" --ledger "$T/lg/link" 2>/dev/null; [ $? -eq 2 ] && [ -L "$T/lg/link" ] || { echo "a symlink was accepted"; return 1; }
+}
+
 case $PC_SHELLS in *zsh*) ;; *) echo "skip PC1-zsh: zsh not on PATH" ;; esac
 for c in K1 K2 K3 K4 K5 K6 K7 W1 P1 P2 PK1 PK2 PK3 PK4 PK5 PK6 PK7 PK8 PK9 G1 G2 G3 G4 G5 G6 G7 G8 G9 C1 C2 C3 C3b C4 C5 C6 C7 C8 C9 C10 C11 C12 C13 \
   C14 C15 C16 C17 C18 C19 C20 C21 C22 C23 S1 S2 S3 S4 S5 S6 S7 S8 S9 S10 S11 O1 O2 O3 PC1 PC2 PC3 PC4 PC5 PC6 PC7 PC8 PC9 \
-  C24 C25 C26 C27 C28 C29 C30 C31 C32 C33 Y1 Y2 S12 TS1 TS2 TS3 TS4 TS5 TC1 TC2 TC3 TC4 TC5 TH1 TH2 RC1 RC2 RC3 RC4 RC5; do
+  C24 C25 C26 C27 C28 C29 C30 C31 C32 C33 Y1 Y2 S12 TS1 TS2 TS3 TS4 TS5 TC1 TC2 TC3 TC4 TC5 TH1 TH2 RC1 RC2 RC3 RC4 RC5 \
+  WE1 WE2 WE3 EV1 EV2 EV3 EV4 EV5 EV6 LG1 LG2 LG3 LG4 LG5 LG6 LG7 LG8 LG9; do
   t "$c" "$c"
 done
 [ "$fails" -eq 0 ] || exit 1

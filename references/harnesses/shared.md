@@ -71,9 +71,9 @@ A worker that is already running the check does not restart it, does not kill it
 
 The station result records the coordinator's command, that exit code, and a summary of the output. A worker sentence that the check stalled at a percent is not a check result.
 5. Capture redacted raw output plus the Markdown result. Record wall time and exit.
-   Before the summary, copy the supervisor record's process start and process
-   exit into the station-end ledger row; Worker wall is their difference. Wall
-   time or uptime on the exit notice does not fill start, end, or Worker wall. It
+   On a prose recipe, take the worker events' process start and process
+   exit from the supervisor record. Wall
+   time or uptime on the exit notice does not fill them. It
    does not authorize `unknown` while that record still has them.
    [references/telemetry.md](../telemetry.md) owns the row fields ("The attempt table has these columns, in this order"),
    `unknown`, and the wall totals.
@@ -91,7 +91,8 @@ The station result records the coordinator's command, that exit code, and a summ
    A run script that `scripts/launch.sh write` writes takes `--capture DIR`,
    `--events FILE`, `--delivery`, `--station` and `--attempt`, and `--redact-env NAME`
    for each credential variable the launch environment carries whose name the
-   builder's pattern does not match. Its run script writes the **probe capture**
+   builder's pattern does not match. A Codex kind requires `--result`; for a Claude kind pass `--result FILE`,
+   the file that will hold the attempt's result, so the `worker-end` event names it. Its run script writes the **probe capture**
    for every kind, probe or station: `DIR/stdout` and `DIR/stderr` redacted before
    they are written, `DIR/exit` with the harness exit status, and `DIR/stream` with
    each redacted stdout record and its arrival time. FILE is the delivery's

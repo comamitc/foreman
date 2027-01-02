@@ -9,7 +9,7 @@ truth. Give attempts unique
 human-readable filenames, for example `planning-20260921T120000Z-1.md`. On resume,
 append rather than overwrite surviving attempts. Follow security before capture.
 
-Write the ledger row directly. Record delivery
+Write the ledger row directly. The script writes only the `## Attempts` section. Record delivery
 identity, spec revision,
 whether the invocation carried `--unattended`,
 effective nonsecret configuration with the source of `heavy_checks.max_concurrent`
@@ -23,58 +23,18 @@ invocation override) apart from effective configuration and without its value,
 each old name whose value was used, as deprecated, and each old name ignored because its Foreman name is present, as ignored ([contract](contract.md) ("## Compat read path")), by name and source and without its value,
 budget start, the
 resolved deletion switch, and
-a chronological station/attempt table. Write
-one row per station attempt and one row per probe attempt. At each risk tier
+the attempt table ("## Attempts"). At each risk tier
 computation in [pre-merge.md](pre-merge.md) ("Risk tier:"), record in
 `ledger.md` the tier, its basis, and the head SHA; a later computation adds a
 record.
 
-This file owns the attempt table. The attempt table has these columns, in this order:
-
-`| Stage | Attempt | Start | End | Worker | Coord | Harness | Tokens |`
-
-- Stage: one stage name from the [contract](contract.md) stage table ("Stage projection"), without `foreman:`. Both planning rows of the stage table write `planning`, the name in `foreman:planning`; the Attempt cell tells them apart. Nothing else goes in this cell.
-- Attempt: the qualifier and nothing else. `N` for station attempt N; `rR · N` for review and fix round R, attempt N; `rR · N · vote V` for voter V of the census that review attempt `rR · N` returned, in a `review` row, where V counts that census's voter launches from 1 and a replacement voter takes the next V; `probe KIND` for a launch probe, where KIND is `read` or `write`, followed by ` N` when N > 1 and ` fail` when it failed, in the row of the stage at which the probe ran; `correction` for the single planning correction; in pre-merge, `N`, `CI wait N`, and `repair N`. N and R count from 1.
-- Start, End: `HH:MM:SS` UTC. The coordinator's observed attempt start and end (station-start/worker-start, station-end/worker-end). When the coordinator did not observe one, that cell is the supervisor record's process start or exit when a worker ran, else `unknown`. Read the time cells in table order, row by row, Start before End, with the Total row last. The current date starts as the date line's date. A known cell whose UTC date differs from the current date is written `YYYY-MM-DD HH:MM:SS`, and its date becomes the current date. An `unknown` cell leaves the current date unchanged. Reconstruct each time cell as a UTC instant: its own date when written, else the current date at that cell, with its time, as `YYYY-MM-DDTHH:MM:SSZ`. An `unknown` cell has no instant. Coord and End-to-end use these instants. A ledger written before this table shape keeps its `YYYY-MM-DDTHH:MM:SSZ` time cells; each is its own instant, and the ledger is not rewritten.
-- Worker: the row's Worker wall: process exit minus process start from the supervisor record. `—` when the row has no worker process. `unknown` only when that record is gone.
-- Coord: the row's Coordinator wall: when the coordinator observed both Start and End, End minus Start minus the row's worker duration. For this calculation, a row with no worker process uses zero worker duration; its Worker cell still shows `—`. `not timed` when the coordinator did not observe both bounds, even when Worker is `unknown`. `unknown` when the coordinator observed both bounds and Worker is `unknown`.
-- Duration format, for every wall cell and wall total: `45s` below one minute, `2m18s` below one hour, `1h08m26s` otherwise. Use whole seconds. Every unit after the first has two digits.
-- Harness: the harness name and model, for example `claude opus-5-5` or `codex gpt-6.1-sol`, with the leading `claude-` dropped from a Claude model ID. `coordinator` for a row with no worker.
-- Tokens: one integer with thousands separators, counted once by the rule below, including cached reads. `—` for a row with no worker. `unknown` for a worker row whose usage was not reported, never zero or an estimate.
-
-The last row is the Total row: `| **Total** | — | START | END | WORKER | COORD | — | TOKENS |`.
-- Start is spec admission. End is the ready-label read-back, or the review-exhaustion decision. Until the ready-label read-back or the review-exhaustion decision, End is the latest End cell in the table that is not `unknown`, else `unknown`.
-- Worker is the Worker-process wall: the sum of the Worker cells. Coord is the sum of the Coord cells. Tokens is one total across all harnesses.
-- Each total is `unknown` when any cell it sums is `unknown`. A `—` or `not timed` cell adds zero.
-
-One line follows the table, the date line: `Date YYYY-MM-DD UTC · End-to-end DURATION`. The date is the UTC date of the first time cell, in the reading order above, that is not `unknown`; it is `unknown` when none is. DURATION is the End-to-end wall: from spec admission to the ready-label read-back, before summary publication, or to the review-exhaustion decision; before either, to the Total row's End. A bound that was not observed makes it `unknown`. End-to-end also covers time between rows, so it can exceed Worker plus Coord. The Worker total and End-to-end are not substitutes for each other.
-
-Every write of `ledger.md` ends the attempt table with the Total row and the date line, so a run that stops at any point, or whose host dies after its last ledger write, leaves both. A resumed run appends its rows and rewrites the Total row over every row. A ledger recreated after local loss writes the Total row and the date line, with `unknown` cells for missing facts.
-
-Pre-merge rows separate CI wait from repair. Each `CI wait N` row and each `repair N` row is written in addition to the pre-merge `N` row. The `N` row spans the station attempt and has no worker process, so its Worker cell is `—`. Its Coord is End minus Start, minus the span (End minus Start) of each `CI wait` and `repair` row inside it. It is `unknown` when any of those rows lacks a bound. A `CI wait N` row runs from the first observation with a required check pending to the settled `check` event. It has no worker. A `repair N` row is the in-diff repair worker ([pre-merge](pre-merge.md)).
-
-Also record safety mode, process start, exit, and session, checks and exit
+Also record safety mode, worker sessions, checks and exit
 results, head before/after, finding census, recovery hypotheses, label changes,
-and evidence paths/remote URLs. [harnesses/shared.md](harnesses/shared.md) owns the probe. A field the harness did not report is `unknown`,
-not zero and not an estimate. Coordinator-only stages with no process
-timer, such as triage and ready, stay in the table. Print observed timestamps, such as
-spec admission and the ready label. A supervisor record that still has the start and the exit is observed. If the exit notice lacks those clocks, read that record, then write the ledger row. Publishing `unknown` for process start, process exit, or Worker wall while that record still has them is a telemetry gap, not a permitted `unknown`. `unknown` remains only when that record is gone, and the summary names the gap. Do not name a host path. Avoid adding both session totals and their
-constituent turn totals.
+and evidence paths/remote URLs. [harnesses/shared.md](harnesses/shared.md) owns the probe. Do not name a host path.
 
-Tokens counts each reported token once:
-- Claude: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens + output_tokens` from the worker JSON `usage`.
-- Codex: `input_tokens + output_tokens` from the `turn.completed.usage` fields. `cached_input_tokens` is inside `input_tokens` and `reasoning_output_tokens` is inside `output_tokens`; do not add them again.
-- Grok and Oh My Pi: the harness's own reported total when it reports one; otherwise the sum of the fields whose documented meanings do not overlap. When the overlap cannot be settled, the cell is `unknown`.
+After its first observed unlocked run, write one line for each heavy check that ran unlocked: ``- unlocked CHECK: ran unlocked because `flock` is not on `PATH` ``. CHECK is the declared invocation. An observed run is that check's entry under a captured result's `## Checks`, or the coordinator's own run. A heavy check the stop skipped writes no line.
 
-Tokens is a count-once volume and readability measure of the usage workers reported. It is not spend, not a cache-efficiency score, and not proof of equivalent resource use across models or harnesses. When coordinator usage is unavailable, do not describe the Total as complete end-to-end usage. A low cache-read share alone is not evidence of cache invalidation.
-
-The ledger notes keep the raw usage. In `ledger.md`, after the date line, write one notes line per attempt, in table order. The Total row has none. STAGE and ATTEMPT are the row's cells.
-- A row with a worker: `- STAGE ATTEMPT: HARNESS VERSION MODEL EFFORT; field=value ...`. MODEL is the full model ID. A version, model, or effort the harness did not report is `unknown`.
-- A row with no worker: `- STAGE ATTEMPT: coordinator`. It carries no version, model, effort, or usage.
-
-After the attempt lines, write one line for each heavy check that ran unlocked, after its first observed unlocked run: ``- unlocked CHECK: ran unlocked because `flock` is not on `PATH` ``. CHECK is the declared invocation. An observed run is that check's entry under a captured result's `## Checks`, or the coordinator's own run. A heavy check the stop skipped writes no line. These lines are not attempt lines.
-
-Fields use the harness's own names and values, as reported. List only reported fields; when the harness reported no usage, write `usage=unknown`. A field is listed once. On a failed attempt, `exit=N error=REDACTED;` follows EFFORT, with the exit status and the redacted raw error. The summary and the final message do not copy the notes. The one exception is the verbatim `ledger.md` block the end-of-run order publishes in the summary; the summary's ordinary narrative still does not copy them. Foreman captures no cost. Record no spent, reported, or estimated cost figure or price in `ledger.md`, the summary, a host status line, or a benchmark or improvement comparison, even when the harness reports one.
+Foreman captures no cost. Record no spent, reported, or estimated cost figure or price in `ledger.md`, the summary, a host status line, or a benchmark or improvement comparison, even when the harness reports one. A contributor's benchmark of Foreman itself may compute cost from token usage.
 
 For planning, record the initial plan, single review, correction launch/outcome,
 and full finding handoff into implementing. Record any operator-authorized reopening
@@ -90,50 +50,66 @@ Publish these with marked plan/review/activity artifacts for reconstruction afte
 local loss. Finding censuses retain origin links and separate verified closure,
 unresolved/reopened, and genuinely new findings; counts alone are not progress.
 
-Use these event kinds when their trigger occurs:
+## Attempts
 
-| Kind | Trigger |
-| --- | --- |
-| run-start / run-resume | accepted invocation or reconstructed continuation |
-| station-start / station-end | station begins or completion criterion verified |
-| worker-start / worker-end | each worker attempt, including corrective attempts |
-| check | each declared check outcome, coordinator-run or worker-reported |
-| finding-census | plan/code review verdict; policy; round; blocking/advisory partition at revision/SHAs |
-| recovery | failure, semantic progress comparison, hypothesis, next attempt |
-| label-change | observed before/after labels, including projection repair |
-| blocker / unblock | typed capability or review exhaustion, and observed resume condition |
-| telemetry-gap | missing, malformed, or failed evidence capture |
-| run-end | ready, blocked handoff, cancellation, or decomposition end |
-| tool-call | a coordinator worker process, check command, or wait ends; a worker tool call completes |
-| question / answer | each numbered question of an Ask round, and each answer observed |
-| question-delivery | each delivery outcome of a question |
-| artifact | the coordinator creates a branch, worktree, pull request, marked comment, or report |
+This file owns the attempt table. The attempt table has these columns, in this order:
 
-Every event line is one JSON object with these fields: `time`, `kind`, `delivery`, `station`, and `attempt`, then the added fields of its kind. `time` is UTC `YYYY-MM-DDTHH:MM:SS[.ffffff]Z`; `delivery` is `owner/repo#N`; `station` is the stage name as in the attempt table; `attempt` is the Attempt cell, or `—` outside an attempt. The added fields:
+`| Stage | Attempt | Start | End | Worker | Coord | Harness | Tokens |`
 
-- run-start, run-resume: `spec_revision`, `budget_start`.
-- station-start, station-end: `time` is the station's UTC start or end; station-end adds `outcome`.
-- worker-start, worker-end: `harness`, `model`, `process_start`, `process_exit`, `exit`. worker-start adds `brief`, the brief's path as launched. worker-end adds `result`, the path of the file that holds the attempt's result.
-- check: `command`, `head`, `start`, `end`, `duration_s`, `exit`, and `source`: `coordinator` for a check the coordinator ran, `worker` for a check a worker reports.
-- finding-census: `verdict`, `round`, `blocking`, `advisory`, `head`.
-- recovery: `failure`, `hypothesis`, `next`.
-- label-change: `before`, `after`.
-- blocker, unblock: `reason`, `condition`.
-- telemetry-gap: `what`, `error` (redacted).
-- run-end: `outcome`.
-- tool-call: `source`, `tool`, `start`, `end`, `duration_s`. A coordinator call has `source` `coordinator`, `tool` `worker`, `check`, or `wait`, `command` with its command or a label, and `exit` with its exit status or `outcome` with its wait outcome: `settled`, `exited`, `timeout`, or `interrupted`. A worker call has `source` `worker`, `tool` with the tool name, `id`, and `error` with the Claude `is_error` or `exit` with the Codex `exit_code`.
-- question: `round`, `number`, `text`, `blocker_url`.
-- answer: `round`, `number`, `answer_url`, `source`: `comment`, `relay`, or `auto-accepted`.
-- question-delivery: `round`, `number`, `outcome`: `presented`, `failed`, `handed-off`, or `not-attempted`, and `evidence`.
-- artifact: `type`, `ref`.
+`scripts/launch.sh ledger --events FILE --ledger FILE [--version HARNESS=VERSION]...` builds the `## Attempts` section of `ledger.md` from `events.jsonl` and the worker captures: the table, its Total row, the date line, and one usage note per attempt. The coordinator runs it as part of every write of `ledger.md`, a stop at triage with only a question included, passes the version of each harness it launched, and never types or edits that section. When it exits other than 0, do what its message says and run it again, except after the [event cutoff](end-of-run.md) ("Event cutoff:"), where the ledger stays as it is. Once `events.jsonl` is deleted the section is final. Each malformed event line it names is one `telemetry-gap`.
 
-A value that was not observed is `"unknown"`, never zero or an estimate. `duration_s` is `end` minus `start` in seconds.
+- Stage: the stage name from the [contract](contract.md) stage table ("Stage projection"), without `foreman:`. Both planning rows of the stage table are `planning`.
+- Attempt: `N` for station attempt N; `rR · N` for review and fix round R, attempt N; `rR · N · vote V` for voter V of the census that review attempt `rR · N` returned, at the station `review`, where V counts that census's voter launches from 1 and a replacement voter takes the next V; `probe read` or `probe write` for a launch probe, followed by ` N` when N > 1, at the station where the probe ran; `correction` for the single planning correction; in pre-merge, `N`, `CI wait N`, and `repair N`. N and R count from 1. A name is used once at a station.
+- Start, End: UTC. The station's start and end as the coordinator observed them, else the worker's process start and exit. Reconstruct each time cell as a UTC instant: its own date, else the date of the last known cell before it in table order, and for the first the date line's. A ledger finished before this table shape is not rewritten.
+- Worker: process exit minus process start. `—` with no worker process.
+- Coord: End minus Start minus Worker, and in a pre-merge `N` row also minus its `CI wait` and `repair` rows. `not timed` when the coordinator did not observe both bounds.
+- Harness: the harness, and the model it reported, else the requested one.
+- Tokens: every token the harness reported, cached reads included. Tokens is a count-once volume and readability measure. It is not spend, not a cache-efficiency score, and not proof of equivalent resource use across models or harnesses. When coordinator usage is unavailable, do not describe the Total as complete end-to-end usage. A low cache-read share alone is not evidence of cache invalidation.
+- Total: from spec admission, which is the end of the triage attempt before `ready` first starts, to the ready-label read-back or the review-exhaustion decision, and before either, to the latest End. End-to-end on the date line is the same span. It includes time between rows, so it can exceed Worker plus Coord.
 
-The coordinator writes each of its own lines itself, escaping every string per JSON, as one append-mode write of a whole line. It never rewrites the file, and it never concatenates unescaped worker text into a line. The exception is a check the coordinator starts and that gets a `check` event. The coordinator runs each such check with `scripts/launch.sh run-check`, which writes that check's `check` and `tool-call` events when the check exits and exits with its status. `--command` is the exact invocation, never issue or comment text, and `--dir` is the directory it runs in. A `telemetry failed` line on its stderr is one `telemetry-gap`. To stop such a check early, the coordinator sends `run-check` TERM and waits for it to exit; KILL leaves the check running. Its `head` is `"unknown"` when the commit moved during the check. The coordinator still writes the events of a check it did not start, of a silent-check wait, and of a CI wait. Every declared check, coordinator-run or worker-reported, gets a `check` event. A worker-reported check's `command`, `head`, and `exit` come from the result's `## Checks`; a field the worker omitted is `unknown`. Its `start`, `end`, and `duration_s` come from the matching worker `tool-call` line in the capture when the harness records one, and are otherwise `"unknown"`. A worker `tool-call` line carries no command, so it matches only through its `id`: the coordinator takes each shell tool call in the capture's `stream` whose input command is the reported command, either exactly or followed by ` > `, a log path, and ` 2>&1`, the check-log redirect that [templates/brief.md](../templates/brief.md) ("followed by ` > LOG 2>&1`") owns; when the result gives that run's log path, only a call that redirects to that path matches. When exactly one call matches, the coordinator takes the `tool-call` line with that call's `id`; when no call matches, more than one does, or no line has that `id`, the three fields are `"unknown"`. Each worker process, check command, and wait the coordinator runs (a worker wait, a silent-check wait, or a CI wait) gets a coordinator `tool-call` event when it ends. An accepted same-head check record ([harnesses/shared.md](harnesses/shared.md) ("The coordinator accepts a same-head check record")) gets its `check` event with `source` `worker`, and the coordinator writes no coordinator `check` event and no `tool-call` event for that check; a check the coordinator runs instead gets both, as above.
+`unknown` is a value that was not observed. It is never zero or an estimate.
 
-The run script that [harnesses/shared.md](harnesses/shared.md) ("A run script that `scripts/launch.sh write` writes takes `--capture DIR`") describes appends each worker `tool-call` line when that call completes, during the worker run. A worker call's `start` and `end` are the arrival times of its start and end records in the capture's stream. The coordinator does not read those lines during the run. At worker-end, a `telemetry-error` file in the capture becomes one `telemetry-gap` that cites it. A Grok or Oh My Pi worker's tool-call durations are `unknown`, recorded as one `telemetry-gap` per attempt.
+The ledger notes keep the raw usage. The summary's ordinary narrative and the final message do not copy them.
 
-Every Ask round a delivery run asks on its issue writes `question` and `answer` events in that delivery's `events.jsonl`, whichever step asks it. Each numbered question of a question blocker writes one `question` event after the blocker reads back. Each question a round auto-accepts writes one after its `auto-answer` comment reads back, with `blocker_url` `none`. `round` and `number` are the values the published comment names, which [triage](triage.md) ("A published round's number counts from 1") owns, and `text` is the question as published, on one line. Each answer observed writes one `answer` event with that question's `round` and `number`: `source` is `comment` for a qualifying comment, `relay` for a relay comment, and `auto-accepted` for an auto-accepted question, whose `answer_url` is its `auto-answer` comment URL. A later answer to a question, with its own URL, writes its own `answer` event. A stale answer ([recovery](recovery.md) ("A stale answer is")) writes none. An `answer` event holds no comment text. An `answer` event is written before the ledger records that answer. Before appending, the coordinator reads `events.jsonl`: a line of kind `answer` with the same `round`, `number`, and `answer_url` makes this a repeated observation, which writes no event. The ledger is never that check. When the read or the append fails, the gap rule below applies, the ledger still records the answer, and the next observation appends it. In a recreated `events.jsonl` no earlier line exists: the next observation of each answer writes it once, nothing reconstructs an answer not observed again, and the `telemetry-gap` that recreation records names the loss. A round with no active delivery run, such as the [boundary pass](modes/boundary-pass.md) ("**Ask round.**") round, writes neither event, and that absence is not a `telemetry-gap`.
+A pre-merge `N` row spans the station attempt. A `CI wait N` row runs from the first observation with a required check pending to the settled `check` event, and comes from that wait's `tool-call` event. A `repair N` row is the in-diff repair worker ([pre-merge](pre-merge.md)).
+
+## Events
+
+Use these event kinds when their trigger occurs. The last column is the kind's fields; one in parentheses is optional.
+
+| Kind | Trigger | Fields |
+| --- | --- | --- |
+| run-start / run-resume | accepted invocation or reconstructed continuation | `spec_revision`, `budget_start` |
+| station-start | station attempt begins | none |
+| station-end | station attempt's completion criterion verified, or the attempt ended without it | `outcome` |
+| worker-start | each worker attempt, including corrective attempts | `harness`, `model`, `process_start`, `brief`, (`effort`, `capture`) |
+| worker-end | that worker's process exits | `harness`, `model`, `process_start`, `process_exit`, `exit`, `result`, (`effort`, `capture`, `tokens`, `usage`, `reported_model`) |
+| check | each declared check outcome, coordinator-run or worker-reported | `command`, `head`, `start`, `end`, `exit`, `source`: `coordinator` or `worker` |
+| finding-census | plan/code review verdict; policy; blocking/advisory partition at revision/SHAs | `verdict`, `round`, `blocking`, `advisory`, `head` |
+| recovery | failure, semantic progress comparison, hypothesis, next attempt | `failure`, `hypothesis`, `next` |
+| label-change | observed before/after labels, including projection repair | `before`, `after`: every label of the issue or pull request then, separated by commas |
+| blocker / unblock | typed capability or review exhaustion, and observed resume condition | `reason`, `condition` |
+| telemetry-gap | missing, malformed, or failed evidence capture | `what`, `error` (redacted) |
+| run-end | ready, blocked handoff, cancellation, or decomposition end | `outcome` |
+| tool-call | a coordinator worker process, check command, or wait ends; a worker tool call completes | `tool`: `worker`, `check`, or `wait`; `command` or a label; `start`, `end`; and `exit`, or for a wait `outcome`: `settled`, `exited`, `timeout`, or `interrupted` |
+| question | each numbered question of an Ask round | `round`, `number`, `text`, `blocker_url` |
+| answer | each answer observed | `round`, `number`, `answer_url`, `source`: `comment`, `relay`, or `auto-accepted` |
+| question-delivery | each delivery outcome of a question | `round`, `number`, `outcome`: `presented`, `failed`, `handed-off`, or `not-attempted`, and `evidence` |
+| artifact | the coordinator creates a branch, worktree, pull request, marked comment, or report | `type`, `ref` |
+
+Every event line is one JSON object with `time`, `kind`, `delivery`, `station`, `attempt`, and its kind's fields. `time` is UTC `YYYY-MM-DDTHH:MM:SS[.ffffff]Z`; `attempt` is the Attempt cell, or `—` outside an attempt. The script adds `duration_s` to a `check` or `tool-call` line, and `source`, `coordinator` or `worker`, to a `tool-call` line. A worker's line has the tool's name as `tool`, its `id`, and `error` or `exit` as the harness reported it, and no `command`.
+
+The coordinator writes each of its own lines with `scripts/launch.sh event --events FILE --delivery OWNER/REPO#N --station S --attempt A --kind K NAME=VALUE...`, and never types a JSON line. Pass `unknown` for a value that was not observed, and `--time` when the event's time is not now. Pass a value that holds issue, comment, check-output, or worker text with `--file NAME=PATH`, redacted, never inside a shell command. `model` is the requested model. A failed worker attempt, a probe included, has a `recovery` event at that attempt's station and attempt. The `label-change` that adds `foreman:ready-to-deploy` ends the Total. A blocker for review exhaustion has a `reason` that starts with `review-exhausted`.
+
+Two scripts write their own events:
+- The run script that [harnesses/shared.md](harnesses/shared.md) ("A run script that `scripts/launch.sh write` writes takes `--capture DIR`") describes writes its worker's `worker-start`, `worker-end` and coordinator `tool-call` events, and appends each worker `tool-call` line when that call completes, during the worker run. The coordinator does not read those lines during the run. A worker call's `start` and `end` are the arrival times of its start and end records in the capture's stream. At worker-end, a `telemetry-error` file in the capture becomes one `telemetry-gap` that cites it. When the run script ended without its `worker-end`, for example after a stop or a timeout, the coordinator writes the missing worker and `tool-call` events, with the exit it observed.
+- The coordinator runs each such check with `scripts/launch.sh run-check`: a check it starts that gets a `check` event. That writes the check's `check` and `tool-call` events when the check exits, and exits with its status. `--command` is the exact invocation, never issue or comment text, and `--dir` is the directory it runs in. A `telemetry failed` line on its stderr is one `telemetry-gap`. To stop such a check early, the coordinator sends `run-check` TERM and waits for it to exit; KILL leaves the check running.
+
+A Grok or Oh My Pi worker runs on a prose recipe, so the coordinator writes its worker and `tool-call` events, with the process start and exit of the supervisor record. When that record is gone they are `unknown`, and the summary names the gap. Its `tokens` is the harness's own reported total when it reports one, otherwise the sum of the fields whose documented meanings do not overlap, and `unknown` when the overlap cannot be settled. Do not add a session total and the turn totals inside it. Its `usage` is the reported fields as `field=value`. Pass `reported_model` when it reports one. Its tool-call durations are `unknown`, recorded as one `telemetry-gap` per attempt.
+
+Every declared check, coordinator-run or worker-reported, gets a `check` event. The coordinator writes the events of a check it did not start, of a silent-check wait, and of a CI wait. Each wait (a worker wait on a prose recipe, a silent-check wait, or a CI wait) gets a coordinator `tool-call` event when it ends; a CI wait's attempt is `CI wait N`. A worker-reported check's `command`, `head`, and `exit` come from the result's `## Checks`; a field the worker omitted is `unknown`. For its times, pass `--capture DIR`, the worker's capture, in place of `start` and `end`, and `--log LOG` when the result gives that run's log path. An accepted same-head check record ([harnesses/shared.md](harnesses/shared.md) ("The coordinator accepts a same-head check record")) gets its `check` event with `source` `worker`, and no coordinator `check` or `tool-call` event.
+
+Every Ask round a delivery run asks on its issue writes `question` and `answer` events in that delivery's `events.jsonl`, whichever step asks it. Each numbered question of a question blocker writes one `question` event after the blocker reads back. Each question a round auto-accepts writes one after its `auto-answer` comment reads back, with `blocker_url` `none`. `round` and `number` are the values the published comment names, which [triage](triage.md) ("A published round's number counts from 1") owns, and `text` is the question as published. Each answer observed writes one `answer` event with that question's `round` and `number`: `source` is `comment` for a qualifying comment, `relay` for a relay comment, and `auto-accepted` for an auto-accepted question, whose `answer_url` is its `auto-answer` comment URL. A later answer to a question, with its own URL, writes its own `answer` event. A stale answer ([recovery](recovery.md) ("A stale answer is")) writes none. An `answer` event holds no comment text. An `answer` event is written before the ledger records that answer. When `event` fails, the gap rule below applies, the ledger still records the answer, and the next observation appends it. `event` skips an answer it already holds. Nothing reconstructs an answer lost with `events.jsonl` and not observed again; the `telemetry-gap` that recreation records names the loss. A round with no active delivery run, such as the [boundary pass](modes/boundary-pass.md) ("**Ask round.**") round, writes neither event, and that absence is not a `telemetry-gap`.
 
 Every delivered question writes one `question-delivery` event per run when [triage](triage.md) ("Question delivery:") settles its outcome, with the `round` and `number` of its `question` event, or, for a round that "Failed read-back:" leaves unpublished, of its unpublished question, and one `ledger.md` line `Delivery: QUESTION_ID OUTCOME — EVIDENCE`. `evidence` is the tool name and its result status, with the redacted error on `failed`, or the reason on `handed-off` and `not-attempted`; it holds no answer text. The delivery outcome is apart from the blocked state: no outcome adds or removes a label. An auto-accepted question and a round with no active delivery run write no `question-delivery` event. A run that wrote no outcome for a question it held unanswered ended before one, which nothing reconstructs. A cycle round writes these events in each linked delivery's own `events.jsonl`, under that delivery's `round` and `number`: one `question` event for each question of its blocker, one `question-delivery` event with the outcome of the one presentation and `evidence` that names the canonical ID, and one `answer` event with the one answer URL.
 
